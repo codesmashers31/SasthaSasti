@@ -91,7 +91,7 @@ export default function UserList() {
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 transition"
+          className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-md shadow-amber-600/20 transition"
         >
           <Plus className="w-4 h-4" />
           <span>Add Staff Account</span>
@@ -120,17 +120,17 @@ export default function UserList() {
             ) : (
               users.map((u) => (
                 <tr key={u._id} className="hover:bg-slate-50/80 transition">
-                  <td className="py-3.5 px-4 font-bold text-slate-800">{u.name}</td>
+                  <td className="py-3.5 px-4 font-semibold text-slate-800">{u.name}</td>
                   <td className="py-3.5 px-4 font-mono text-amber-700 font-semibold">{u.username}</td>
                   <td className="py-3.5 px-4">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800">
                       {u.role_name || u.role_slug}
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-slate-600">{u.department_name || 'Showroom'}</td>
                   <td className="py-3.5 px-4 text-slate-500">{u.mobile || u.email}</td>
                   <td className="py-3.5 px-4">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
                       u.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
                     }`}>
                       {u.status}
@@ -156,7 +156,7 @@ export default function UserList() {
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
           <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
             <div className="bg-gradient-to-r from-amber-600 to-orange-500 p-5 text-white flex items-center justify-between">
-              <h3 className="font-bold text-base">Create Staff Account</h3>
+              <h3 className="font-semibold text-base">Create Staff Account</h3>
               <button
                 onClick={() => setShowAddModal(false)}
                 className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white"
@@ -167,7 +167,7 @@ export default function UserList() {
 
             <form onSubmit={handleSubmit} className="p-6 space-y-3.5 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Full Name</label>
+                <label className="font-medium text-slate-700 block mb-1">Full Name</label>
                 <input
                   type="text"
                   value={formData.name}
@@ -178,7 +178,7 @@ export default function UserList() {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Username (Optional)</label>
+                <label className="font-medium text-slate-700 block mb-1">Username (Optional)</label>
                 <input
                   type="text"
                   value={formData.username}
@@ -189,7 +189,7 @@ export default function UserList() {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Email (Optional)</label>
+                <label className="font-medium text-slate-700 block mb-1">Email (Optional)</label>
                 <input
                   type="email"
                   value={formData.email}
@@ -200,7 +200,7 @@ export default function UserList() {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Password (Optional)</label>
+                <label className="font-medium text-slate-700 block mb-1">Password (Optional)</label>
                 <input
                   type="password"
                   value={formData.password}
@@ -211,11 +211,11 @@ export default function UserList() {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Role</label>
+                <label className="font-medium text-slate-700 block mb-1">Role</label>
                 <select
                   value={formData.role_id}
                   onChange={(e) => setFormData({ ...formData, role_id: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-normal"
                 >
                   {roles.map((r) => (
                     <option key={r._id || r.id} value={r._id || r.legacyId || r.id}>
@@ -229,13 +229,13 @@ export default function UserList() {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-bold"
+                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold shadow-md shadow-amber-600/20"
+                  className="px-6 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold shadow-md shadow-amber-600/20"
                 >
                   Create User
                 </button>

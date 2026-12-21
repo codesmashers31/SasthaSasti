@@ -91,7 +91,7 @@ export default function PaymentsList() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">
+          <h1 className="text-xl font-bold text-slate-900">
             Payment Receipts & Supplier Disbursements
           </h1>
           <p className="text-xs text-slate-500">
@@ -102,14 +102,14 @@ export default function PaymentsList() {
           <button
             type="button"
             onClick={() => openVoucherModal('received')}
-            className="gold-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+            className="gold-btn px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer"
           >
             <i className="fas fa-hand-holding-usd"></i> Receive Customer Payment
           </button>
           <button
             type="button"
             onClick={() => openVoucherModal('paid')}
-            className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+            className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer"
           >
             <i className="fas fa-paper-plane"></i> Pay Supplier / Sthapathi
           </button>
@@ -120,15 +120,15 @@ export default function PaymentsList() {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
               <tr>
-                <th className="py-3.5 px-4 font-bold text-slate-700">Payment No</th>
-                <th className="py-3.5 px-4 font-bold text-slate-700">Date</th>
-                <th className="py-3.5 px-4 font-bold text-slate-700">Type</th>
-                <th className="py-3.5 px-4 font-bold text-slate-700">Party</th>
-                <th className="py-3.5 px-4 font-bold text-slate-700">Account</th>
-                <th className="py-3.5 px-4 font-bold text-slate-700">Amount</th>
-                <th className="py-3.5 px-4 font-bold text-slate-700">Mode</th>
+                <th className="py-3.5 px-4 font-semibold text-slate-700">Payment No</th>
+                <th className="py-3.5 px-4 font-semibold text-slate-700">Date</th>
+                <th className="py-3.5 px-4 font-semibold text-slate-700">Type</th>
+                <th className="py-3.5 px-4 font-semibold text-slate-700">Party</th>
+                <th className="py-3.5 px-4 font-semibold text-slate-700">Account</th>
+                <th className="py-3.5 px-4 font-semibold text-slate-700">Amount</th>
+                <th className="py-3.5 px-4 font-semibold text-slate-700">Mode</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-mono">
@@ -143,19 +143,19 @@ export default function PaymentsList() {
                 <tr>
                   <td colSpan="7" className="py-12 text-center text-slate-400 font-sans">
                     <i className="fas fa-receipt text-3xl mb-2 text-slate-300 block"></i>
-                    <p className="font-bold text-slate-600 text-sm">No payment records found.</p>
+                    <p className="font-medium text-slate-600 text-sm">No payment records found.</p>
                   </td>
                 </tr>
               ) : (
                 payments.map((pay) => (
                   <tr key={pay._id || pay.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3.5 px-4 font-bold text-slate-900">{pay.payment_no}</td>
+                    <td className="py-3.5 px-4 font-semibold text-slate-900">{pay.payment_no}</td>
                     <td className="py-3.5 px-4 text-slate-600 font-sans">
                       {new Date(pay.payment_date || pay.created_at).toLocaleDateString('en-IN')}
                     </td>
                     <td className="py-3.5 px-4 font-sans">
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
                           pay.payment_type === 'received'
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : 'bg-rose-50 text-rose-700 border border-rose-200'
@@ -164,20 +164,20 @@ export default function PaymentsList() {
                         {pay.payment_type === 'received' ? 'Receipt (+)' : 'Payment (-)'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 font-sans font-bold text-slate-900">
+                    <td className="py-3.5 px-4 font-sans font-semibold text-slate-900">
                       {pay.party_name || 'Direct'}
                     </td>
                     <td className="py-3.5 px-4 font-sans text-slate-700">
                       {pay.account_name || 'Cash Account'}
                     </td>
                     <td
-                      className={`py-3.5 px-4 font-black text-sm ${
+                      className={`py-3.5 px-4 font-semibold text-sm ${
                         pay.payment_type === 'received' ? 'text-emerald-700' : 'text-rose-600'
                       }`}
                     >
                       ₹{parseFloat(pay.amount || 0).toFixed(2)}
                     </td>
-                    <td className="py-3.5 px-4 uppercase text-[10px] font-bold text-slate-500 font-sans">
+                    <td className="py-3.5 px-4 uppercase text-[10px] font-semibold text-slate-500 font-sans">
                       {pay.payment_method || 'cash'}
                     </td>
                   </tr>
@@ -193,7 +193,7 @@ export default function PaymentsList() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md shadow-2xl relative">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-semibold text-slate-900">
                 {voucherType === 'received' ? 'Receive Customer Payment' : 'Pay Supplier / Sthapathi'}
               </h3>
               <button
@@ -208,7 +208,7 @@ export default function PaymentsList() {
             <form onSubmit={handleSaveVoucher} className="space-y-3.5 text-xs">
               {voucherType === 'received' ? (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Select Customer</label>
+                  <label className="block font-medium text-slate-700 mb-1">Select Customer</label>
                   <select
                     value={selectedPartyId}
                     onChange={(e) => setSelectedPartyId(e.target.value)}
@@ -224,7 +224,7 @@ export default function PaymentsList() {
                 </div>
               ) : (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Select Supplier / Sthapathi</label>
+                  <label className="block font-medium text-slate-700 mb-1">Select Supplier / Sthapathi</label>
                   <select
                     value={selectedPartyId}
                     onChange={(e) => setSelectedPartyId(e.target.value)}
@@ -241,7 +241,7 @@ export default function PaymentsList() {
               )}
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Account</label>
+                <label className="block font-medium text-slate-700 mb-1">Account</label>
                 <select
                   required
                   value={selectedAccountId}
@@ -257,7 +257,7 @@ export default function PaymentsList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Amount (₹) *</label>
+                <label className="block font-medium text-slate-700 mb-1">Amount (₹) *</label>
                 <input
                   type="number"
                   step="0.01"
@@ -266,13 +266,13 @@ export default function PaymentsList() {
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 outline-none focus:border-amber-500"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-normal text-slate-900 outline-none focus:border-amber-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
+                  <label className="block font-medium text-slate-700 mb-1">Payment Method</label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
@@ -285,7 +285,7 @@ export default function PaymentsList() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Date</label>
+                  <label className="block font-medium text-slate-700 mb-1">Date</label>
                   <input
                     type="date"
                     value={paymentDate}
@@ -296,7 +296,7 @@ export default function PaymentsList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Notes / Narration</label>
+                <label className="block font-medium text-slate-700 mb-1">Notes / Narration</label>
                 <input
                   type="text"
                   value={notes}
@@ -316,7 +316,7 @@ export default function PaymentsList() {
                 </button>
                 <button
                   type="submit"
-                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-semibold shadow-md cursor-pointer"
                 >
                   Save Voucher
                 </button>

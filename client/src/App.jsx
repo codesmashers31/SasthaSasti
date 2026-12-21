@@ -1,34 +1,124 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import Layout from './components/layout/Layout';
 
+// Eagerly load Login so unauthenticated first paint is instant
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import PosTerminal from './pages/pos/PosTerminal';
-import CustomerInvoices from './pages/invoices/CustomerInvoices';
-import SupplierInvoices from './pages/invoices/SupplierInvoices';
-import ProductList from './pages/products/ProductList';
-import InventoryList from './pages/inventory/InventoryList';
-import CustomerList from './pages/customers/CustomerList';
-import SupplierList from './pages/suppliers/SupplierList';
-import AccountsList from './pages/accounts/AccountsList';
-import PaymentsList from './pages/accounts/PaymentsList';
-import ExpenseList from './pages/expenses/ExpenseList';
-import ReportsPage from './pages/reports/ReportsPage';
-import CategoryList from './pages/categories/CategoryList';
-import SubCategoryList from './pages/categories/SubCategoryList';
-import PurchaseList from './pages/purchases/PurchaseList';
-import PurchaseCreate from './pages/purchases/PurchaseCreate';
-import SalesReturnList from './pages/sales-returns/SalesReturnList';
-import SalesReturnCreate from './pages/sales-returns/SalesReturnCreate';
-import BarcodeSettings from './pages/settings/BarcodeSettings';
-import UserList from './pages/users/UserList';
-import RolesList from './pages/roles/RolesList';
-import DepartmentList from './pages/departments/DepartmentList';
-import SettingsPage from './pages/settings/SettingsPage';
-import AuditList from './pages/audit/AuditList';
+
+// Route module importers (reused for both React.lazy and hover prefetching)
+const pageImporters = {
+  dashboard: () => import('./pages/Dashboard'),
+  pos: () => import('./pages/pos/PosTerminal'),
+  customerInvoices: () => import('./pages/invoices/CustomerInvoices'),
+  supplierInvoices: () => import('./pages/invoices/SupplierInvoices'),
+  products: () => import('./pages/products/ProductList'),
+  inventory: () => import('./pages/inventory/InventoryList'),
+  customers: () => import('./pages/customers/CustomerList'),
+  suppliers: () => import('./pages/suppliers/SupplierList'),
+  accounts: () => import('./pages/accounts/AccountsList'),
+  payments: () => import('./pages/accounts/PaymentsList'),
+  expenses: () => import('./pages/expenses/ExpenseList'),
+  reports: () => import('./pages/reports/ReportsPage'),
+  categories: () => import('./pages/categories/CategoryList'),
+  subcategories: () => import('./pages/categories/SubCategoryList'),
+  purchases: () => import('./pages/purchases/PurchaseList'),
+  purchaseCreate: () => import('./pages/purchases/PurchaseCreate'),
+  salesReturns: () => import('./pages/sales-returns/SalesReturnList'),
+  salesReturnCreate: () => import('./pages/sales-returns/SalesReturnCreate'),
+  barcodeSettings: () => import('./pages/settings/BarcodeSettings'),
+  users: () => import('./pages/users/UserList'),
+  roles: () => import('./pages/roles/RolesList'),
+  departments: () => import('./pages/departments/DepartmentList'),
+  settings: () => import('./pages/settings/SettingsPage'),
+  audit: () => import('./pages/audit/AuditList'),
+};
+
+const prefetchedRoutes = new Set();
+const routePathMap = {
+  '/': 'dashboard',
+  '/dashboard': 'dashboard',
+  '/pos': 'pos',
+  '/billing': 'pos',
+  '/customer-invoices': 'customerInvoices',
+  '/invoices': 'customerInvoices',
+  '/billing/invoices': 'supplierInvoices',
+  '/products': 'products',
+  '/barcode-settings': 'barcodeSettings',
+  '/categories': 'categories',
+  '/subcategories': 'subcategories',
+  '/inventory': 'inventory',
+  '/purchases': 'purchases',
+  '/purchases/create': 'purchaseCreate',
+  '/sales-returns': 'salesReturns',
+  '/sales-returns/create': 'salesReturnCreate',
+  '/suppliers': 'suppliers',
+  '/customers': 'customers',
+  '/accounts': 'accounts',
+  '/accounts/payments': 'payments',
+  '/expenses': 'expenses',
+  '/reports': 'reports',
+  '/reports/sales': 'reports',
+  '/reports/inventory': 'reports',
+  '/reports/financial': 'reports',
+  '/users': 'users',
+  '/roles': 'roles',
+  '/departments': 'departments',
+  '/settings': 'settings',
+  '/audit': 'audit',
+};
+
+export function prefetchRoute(path) {
+  const key = routePathMap[path];
+  if (!key || prefetchedRoutes.has(key)) return;
+  const loader = pageImporters[key];
+  if (loader) {
+    prefetchedRoutes.add(key);
+    loader().catch(() => prefetchedRoutes.delete(key));
+  }
+}
+
+// Lazy-loaded pages (each compiles into its own small JS chunk)
+const Dashboard = lazy(pageImporters.dashboard);
+const PosTerminal = lazy(pageImporters.pos);
+const CustomerInvoices = lazy(pageImporters.customerInvoices);
+const SupplierInvoices = lazy(pageImporters.supplierInvoices);
+const ProductList = lazy(pageImporters.products);
+const InventoryList = lazy(pageImporters.inventory);
+const CustomerList = lazy(pageImporters.customers);
+const SupplierList = lazy(pageImporters.suppliers);
+const AccountsList = lazy(pageImporters.accounts);
+const PaymentsList = lazy(pageImporters.payments);
+const ExpenseList = lazy(pageImporters.expenses);
+const ReportsPage = lazy(pageImporters.reports);
+const CategoryList = lazy(pageImporters.categories);
+const SubCategoryList = lazy(pageImporters.subcategories);
+const PurchaseList = lazy(pageImporters.purchases);
+const PurchaseCreate = lazy(pageImporters.purchaseCreate);
+const SalesReturnList = lazy(pageImporters.salesReturns);
+const SalesReturnCreate = lazy(pageImporters.salesReturnCreate);
+const BarcodeSettings = lazy(pageImporters.barcodeSettings);
+const UserList = lazy(pageImporters.users);
+const RolesList = lazy(pageImporters.roles);
+const DepartmentList = lazy(pageImporters.departments);
+const SettingsPage = lazy(pageImporters.settings);
+const AuditList = lazy(pageImporters.audit);
+
+function PageLoader() {
+  return (
+    <div className="space-y-4 max-w-7xl mx-auto animate-pulse p-1">
+      <div className="h-14 bg-white border border-slate-200 rounded-xl" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="h-16 bg-white border border-slate-200 rounded-xl" />
+        <div className="h-16 bg-white border border-slate-200 rounded-xl" />
+        <div className="h-16 bg-white border border-slate-200 rounded-xl" />
+        <div className="h-16 bg-white border border-slate-200 rounded-xl" />
+      </div>
+      <div className="h-72 bg-white border border-slate-200 rounded-2xl" />
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -49,12 +139,10 @@ function ScrollToTop() {
   const { pathname, search } = useLocation();
 
   useEffect(() => {
-    // Reset window & document scrolling
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
 
-    // Reset layout main container scrolling
     const mainEl = document.getElementById('main-content-scroll');
     if (mainEl) {
       mainEl.scrollTop = 0;
@@ -67,82 +155,109 @@ function ScrollToTop() {
   return null;
 }
 
+function IdlePrefetcher() {
+  const { user } = useAuth();
+  useEffect(() => {
+    if (!user) return;
+    const isBilling = user.role_slug === 'billing-staff' || user.username === 'billing';
+    const routesToWarm = isBilling
+      ? ['/pos', '/customer-invoices', '/customers']
+      : ['/pos', '/products', '/categories', '/subcategories'];
+
+    const run = () => {
+      routesToWarm.forEach((p) => prefetchRoute(p));
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(run, 1200);
+    return () => clearTimeout(timer);
+  }, [user]);
+
+  return null;
+}
+
+const wrap = (element) => <Suspense fallback={<PageLoader />}>{element}</Suspense>;
+
 export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
         <BrowserRouter>
           <ScrollToTop />
+          <IdlePrefetcher />
           <Routes>
-          <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<Login />} />
 
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <Layout />
-              </ProtectedRoute>
-            }
-          >
-            {/* Dashboard */}
-            <Route index element={<Dashboard />} />
-            <Route path="dashboard" element={<Dashboard />} />
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <Layout />
+                </ProtectedRoute>
+              }
+            >
+              {/* Dashboard */}
+              <Route index element={wrap(<Dashboard />)} />
+              <Route path="dashboard" element={wrap(<Dashboard />)} />
 
-            {/* Sacred POS Billing Terminal */}
-            <Route path="pos" element={<PosTerminal />} />
-            <Route path="billing" element={<PosTerminal />} />
+              {/* Sacred POS Billing Terminal */}
+              <Route path="pos" element={wrap(<PosTerminal />)} />
+              <Route path="billing" element={wrap(<PosTerminal />)} />
 
-            {/* Sales Invoices Register */}
-            <Route path="customer-invoices" element={<CustomerInvoices />} />
-            <Route path="invoices" element={<CustomerInvoices />} />
+              {/* Sales Invoices Register */}
+              <Route path="customer-invoices" element={wrap(<CustomerInvoices />)} />
+              <Route path="invoices" element={wrap(<CustomerInvoices />)} />
 
-            {/* Supplier Invoices Register */}
-            <Route path="billing/invoices" element={<SupplierInvoices />} />
+              {/* Supplier Invoices Register */}
+              <Route path="billing/invoices" element={wrap(<SupplierInvoices />)} />
 
-            {/* Products & Deities Catalog */}
-            <Route path="products" element={<ProductList />} />
-            <Route path="barcode-settings" element={<BarcodeSettings />} />
-            <Route path="categories" element={<CategoryList />} />
-            <Route path="subcategories" element={<SubCategoryList />} />
+              {/* Products & Deities Catalog */}
+              <Route path="products" element={wrap(<ProductList />)} />
+              <Route path="barcode-settings" element={wrap(<BarcodeSettings />)} />
+              <Route path="categories" element={wrap(<CategoryList />)} />
+              <Route path="subcategories" element={wrap(<SubCategoryList />)} />
 
-            {/* Physical Inventory & Stock */}
-            <Route path="inventory" element={<InventoryList />} />
+              {/* Physical Inventory & Stock */}
+              <Route path="inventory" element={wrap(<InventoryList />)} />
 
-            {/* Sourcing Purchases & Procurement */}
-            <Route path="purchases" element={<PurchaseList />} />
-            <Route path="purchases/create" element={<PurchaseCreate />} />
+              {/* Sourcing Purchases & Procurement */}
+              <Route path="purchases" element={wrap(<PurchaseList />)} />
+              <Route path="purchases/create" element={wrap(<PurchaseCreate />)} />
 
-            {/* Sales Returns & Exchanges */}
-            <Route path="sales-returns" element={<SalesReturnList />} />
-            <Route path="sales-returns/create" element={<SalesReturnCreate />} />
+              {/* Sales Returns & Exchanges */}
+              <Route path="sales-returns" element={wrap(<SalesReturnList />)} />
+              <Route path="sales-returns/create" element={wrap(<SalesReturnCreate />)} />
 
-            {/* Parties & CRM */}
-            <Route path="suppliers" element={<SupplierList />} />
-            <Route path="customers" element={<CustomerList />} />
+              {/* Parties & CRM */}
+              <Route path="suppliers" element={wrap(<SupplierList />)} />
+              <Route path="customers" element={wrap(<CustomerList />)} />
 
-            {/* Accounts & Cash Book */}
-            <Route path="accounts" element={<AccountsList />} />
-            <Route path="accounts/payments" element={<PaymentsList />} />
-            <Route path="expenses" element={<ExpenseList />} />
+              {/* Accounts & Cash Book */}
+              <Route path="accounts" element={wrap(<AccountsList />)} />
+              <Route path="accounts/payments" element={wrap(<PaymentsList />)} />
+              <Route path="expenses" element={wrap(<ExpenseList />)} />
 
-            {/* Business Analytics & Reports */}
-            <Route path="reports" element={<ReportsPage />} />
-            <Route path="reports/sales" element={<ReportsPage />} />
-            <Route path="reports/inventory" element={<ReportsPage />} />
-            <Route path="reports/financial" element={<ReportsPage />} />
+              {/* Business Analytics & Reports */}
+              <Route path="reports" element={wrap(<ReportsPage />)} />
+              <Route path="reports/sales" element={wrap(<ReportsPage />)} />
+              <Route path="reports/inventory" element={wrap(<ReportsPage />)} />
+              <Route path="reports/financial" element={wrap(<ReportsPage />)} />
 
-            {/* Administration & Roles */}
-            <Route path="users" element={<UserList />} />
-            <Route path="roles" element={<RolesList />} />
-            <Route path="departments" element={<DepartmentList />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="audit" element={<AuditList />} />
-          </Route>
+              {/* Administration & Roles */}
+              <Route path="users" element={wrap(<UserList />)} />
+              <Route path="roles" element={wrap(<RolesList />)} />
+              <Route path="departments" element={wrap(<DepartmentList />)} />
+              <Route path="settings" element={wrap(<SettingsPage />)} />
+              <Route path="audit" element={wrap(<AuditList />)} />
+            </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </ToastProvider>
-  </AuthProvider>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </ToastProvider>
+    </AuthProvider>
   );
 }

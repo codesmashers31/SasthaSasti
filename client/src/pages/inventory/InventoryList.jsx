@@ -67,7 +67,7 @@ export default function InventoryList() {
       {/* Header with Action */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Inventory & Stock Control Register</h1>
+          <h1 className="text-xl font-bold text-slate-900">Inventory & Stock Control Register</h1>
           <p className="text-xs text-slate-500">
             Strict physical stock auditing, damage records, showroom intake, and movement trails
           </p>
@@ -80,7 +80,7 @@ export default function InventoryList() {
             }
             setShowAdjustModal(true);
           }}
-          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer"
         >
           <i className="fas fa-sliders-h"></i> Stock Adjustment / Damage Entry
         </button>
@@ -91,7 +91,7 @@ export default function InventoryList() {
         {/* Left: Stock Levels Table (2 cols) */}
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Current Physical Stock Levels</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Current Physical Stock Levels</h3>
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -105,7 +105,7 @@ export default function InventoryList() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-3">Statue Item</th>
                   <th className="py-3 px-3">SKU</th>
@@ -134,17 +134,17 @@ export default function InventoryList() {
                     return (
                       <tr key={p._id || p.id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-3 px-3">
-                          <div className="font-bold text-slate-900">{p.name}</div>
+                          <div className="font-semibold text-slate-900">{p.name}</div>
                           <div className="text-[10px] text-amber-700 font-semibold">{p.material || 'Brass'}</div>
                         </td>
                         <td className="py-3 px-3 font-mono text-slate-500">{p.sku || p.code}</td>
                         <td className="py-3 px-3 font-mono">
                           {current <= min ? (
-                            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[11px] border border-rose-200">
+                            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold text-[11px] border border-rose-200">
                               {current} units (Low)
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[11px] border border-emerald-200">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[11px] border border-emerald-200">
                               {current} units
                             </span>
                           )}
@@ -159,7 +159,7 @@ export default function InventoryList() {
                               setProductId(p._id || p.id || p.legacyId);
                               setShowAdjustModal(true);
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer"
                           >
                             Adjust
                           </button>
@@ -176,7 +176,7 @@ export default function InventoryList() {
         {/* Right: Recent Stock Movements (1 col) */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 mb-1 flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-slate-900 mb-1 flex items-center gap-2">
               <i className="fas fa-history text-amber-600"></i> Recent Stock Movements
             </h3>
             <p className="text-xs text-slate-400 mb-4">Every physical alteration recorded with user stamp</p>
@@ -188,18 +188,18 @@ export default function InventoryList() {
                 recentTransactions.slice(0, 15).map((tx, idx) => (
                   <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold uppercase text-amber-800 text-[10px] px-2 py-0.5 rounded bg-amber-50 border border-amber-200">
+                      <span className="font-semibold uppercase text-amber-800 text-[10px] px-2 py-0.5 rounded bg-amber-50 border border-amber-200">
                         {(tx.transaction_type || 'adjustment').replace('_', ' ')}
                       </span>
                       <span
-                        className={`font-mono font-bold ${
+                        className={`font-mono font-semibold ${
                           tx.quantity > 0 ? 'text-emerald-700' : 'text-rose-700'
                         }`}
                       >
                         {tx.quantity > 0 ? '+' : ''}{tx.quantity} units
                       </span>
                     </div>
-                    <h5 className="text-xs font-bold text-slate-900 mt-1.5 line-clamp-1">
+                    <h5 className="text-xs font-semibold text-slate-900 mt-1.5 line-clamp-1">
                       {tx.product_name}
                     </h5>
                     <div className="text-[10px] text-slate-500 mt-1 flex items-center justify-between font-medium">
@@ -219,7 +219,7 @@ export default function InventoryList() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md shadow-2xl relative">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Stock Adjustment & Damage</h3>
+              <h3 className="text-base font-semibold text-slate-900">Stock Adjustment & Damage</h3>
               <button
                 type="button"
                 onClick={() => setShowAdjustModal(false)}
@@ -231,7 +231,7 @@ export default function InventoryList() {
 
             <form onSubmit={handleAdjustSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Select God Statue *</label>
+                <label className="block font-medium text-slate-700 mb-1">Select God Statue *</label>
                 <select
                   required
                   value={productId}
@@ -247,7 +247,7 @@ export default function InventoryList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Adjustment Type *</label>
+                <label className="block font-medium text-slate-700 mb-1">Adjustment Type *</label>
                 <select
                   value={adjType}
                   onChange={(e) => setAdjType(e.target.value)}
@@ -262,19 +262,19 @@ export default function InventoryList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Quantity (Units) *</label>
+                <label className="block font-medium text-slate-700 mb-1">Quantity (Units) *</label>
                 <input
                   type="number"
                   min="1"
                   required
                   value={adjQty}
                   onChange={(e) => setAdjQty(parseInt(e.target.value) || 1)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 outline-none"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-normal text-slate-900 outline-none"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Audit Notes / Reason</label>
+                <label className="block font-medium text-slate-700 mb-1">Audit Notes / Reason</label>
                 <input
                   type="text"
                   value={adjNotes}
@@ -294,7 +294,7 @@ export default function InventoryList() {
                 </button>
                 <button
                   type="submit"
-                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-semibold shadow-md cursor-pointer"
                 >
                   Commit Adjustment
                 </button>

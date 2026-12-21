@@ -52,12 +52,12 @@ export default function AccountsList() {
           <div key={acc._id} className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="font-mono text-xs font-bold text-amber-700">{acc.account_code}</span>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700">
+                <span className="font-mono text-xs font-semibold text-amber-700">{acc.account_code}</span>
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider bg-slate-100 text-slate-700">
                   {acc.type}
                 </span>
               </div>
-              <h3 className="font-bold text-slate-800 text-base">{acc.name}</h3>
+              <h3 className="font-semibold text-slate-800 text-base">{acc.name}</h3>
               {acc.bank_name && (
                 <p className="text-xs text-slate-500 mt-1">
                   {acc.bank_name} • A/C: {acc.account_number ? `••••${acc.account_number.slice(-4)}` : 'Main'}
@@ -68,14 +68,14 @@ export default function AccountsList() {
             <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
               <div>
                 <p className="text-[11px] text-slate-400 uppercase font-semibold">Current Balance</p>
-                <h4 className="text-2xl font-black text-slate-900 mt-0.5">
+                <h4 className="text-2xl font-semibold text-slate-900 mt-0.5">
                   ₹{Number(acc.current_balance || 0).toLocaleString('en-IN')}
                 </h4>
               </div>
 
               <button
                 onClick={() => openLedger(acc)}
-                className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>View Ledger</span>
@@ -91,7 +91,7 @@ export default function AccountsList() {
           <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
             <div className="bg-gradient-to-r from-amber-600 to-orange-500 p-5 text-white flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-base">Account Ledger Transactions</h3>
+                <h3 className="font-semibold text-base">Account Ledger Transactions</h3>
                 <p className="text-xs text-amber-100">{selectedAccount.name} ({selectedAccount.account_code})</p>
               </div>
               <button
@@ -105,7 +105,7 @@ export default function AccountsList() {
             <div className="p-6 max-h-[70vh] overflow-y-auto">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex justify-between text-xs mb-4">
                 <span>Account Current Balance:</span>
-                <span className="font-bold text-slate-900 text-sm">₹{Number(selectedAccount.current_balance || 0).toLocaleString('en-IN')}</span>
+                <span className="font-semibold text-slate-900 text-sm">₹{Number(selectedAccount.current_balance || 0).toLocaleString('en-IN')}</span>
               </div>
 
               <table className="w-full text-left text-xs">
@@ -133,7 +133,7 @@ export default function AccountsList() {
                         <td className="p-2.5 text-slate-500">{tx.transaction_date}</td>
                         <td className="p-2.5 font-medium text-slate-800">{tx.description}</td>
                         <td className="p-2.5">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
                             tx.transaction_type === 'debit'
                               ? 'bg-emerald-50 text-emerald-700'
                               : 'bg-red-50 text-red-700'
@@ -141,7 +141,7 @@ export default function AccountsList() {
                             {tx.transaction_type}
                           </span>
                         </td>
-                        <td className="p-2.5 text-right font-bold text-slate-900">
+                        <td className="p-2.5 text-right font-semibold text-slate-900">
                           {tx.transaction_type === 'debit' ? '+' : '-'}₹{Number(tx.amount).toLocaleString('en-IN')}
                         </td>
                         <td className="p-2.5 text-right font-mono font-semibold text-slate-700">

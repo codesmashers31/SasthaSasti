@@ -1,12 +1,81 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, memo } from 'react';
 import api from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { readSwrCache, writeSwrCache } from '../../utils/swrCache';
+
+const CategoryCard = memo(function CategoryCard({ cat, onEdit, onDelete }) {
+  return (
+    <div className="cv-card p-3.5 bg-slate-50 hover:bg-white rounded-xl border border-slate-200 hover:border-amber-300 transition-all shadow-xs flex flex-col justify-between group">
+      <div>
+        <div className="flex items-start justify-between gap-1">
+          <p className="font-medium text-slate-800 capitalize leading-snug">{cat.name}</p>
+          <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => onEdit(cat)}
+              title="Edit Category"
+              className="p-1 rounded-md bg-white border border-slate-200 hover:bg-amber-50 hover:border-amber-300 text-amber-700 text-[11px] transition cursor-pointer"
+            >
+              <i className="fas fa-edit"></i>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(cat)}
+              title="Delete Category"
+              className="p-1 rounded-md bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-300 text-rose-600 text-[11px] transition cursor-pointer"
+            >
+              <i className="fas fa-trash-alt"></i>
+            </button>
+          </div>
+        </div>
+        <p className="font-mono text-[10px] text-slate-400 mt-1">{cat.code || 'CAT-AUTO'}</p>
+        {cat.description && (
+          <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">{cat.description}</p>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const SubcategoryMiniCard = memo(function SubcategoryMiniCard({ sc, onEdit, onDelete }) {
+  return (
+    <div className="cv-card p-3.5 bg-amber-50/40 hover:bg-white rounded-xl border border-amber-200/60 hover:border-amber-400 transition-all shadow-xs flex flex-col justify-between group">
+      <div>
+        <div className="flex items-start justify-between gap-1">
+          <p className="font-medium text-slate-800 capitalize leading-snug">{sc.name}</p>
+          <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => onEdit(sc)}
+              title="Edit Subcategory"
+              className="p-1 rounded-md bg-white border border-slate-200 hover:bg-amber-100 hover:border-amber-400 text-amber-700 text-[11px] transition cursor-pointer"
+            >
+              <i className="fas fa-edit"></i>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(sc)}
+              title="Delete Subcategory"
+              className="p-1 rounded-md bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-300 text-rose-600 text-[11px] transition cursor-pointer"
+            >
+              <i className="fas fa-trash-alt"></i>
+            </button>
+          </div>
+        </div>
+        <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-800 bg-amber-100/70 border border-amber-200 mt-1">
+          {sc.category_name || 'General Category'}
+        </span>
+        {sc.code && <p className="font-mono text-[10px] text-slate-400 mt-1">{sc.code}</p>}
+      </div>
+    </div>
+  );
+});
 
 export default function CategoryList() {
   const { showToast } = useToast();
-  const [categories, setCategories] = useState([]);
-  const [subcategories, setSubcategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState(() => readSwrCache('categories') || readSwrCache('sastha_pos_categories') || []);
+  const [subcategories, setSubcategories] = useState(() => readSwrCache('subcategories') || []);
+  const [loading, setLoading] = useState(() => readSwrCache('categories') === null && readSwrCache('subcategories') === null);
   const [submittingCat, setSubmittingCat] = useState(false);
   const [submittingSubcat, setSubmittingSubcat] = useState(false);
 
@@ -25,26 +94,34 @@ export default function CategoryList() {
   const [showEditSubModal, setShowEditSubModal] = useState(false);
   const [subcatForm, setSubcatForm] = useState({ name: '', code: '', category_id: '', description: '' });
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async (force = false) => {
     try {
-      setLoading(true);
       const [cRes, sRes] = await Promise.all([
-        api.get('/categories'),
-        api.get('/subcategories'),
+        api.get('/categories', force ? { skipCache: true } : undefined),
+        api.get('/subcategories', force ? { skipCache: true } : undefined),
       ]);
-      if (cRes.success) setCategories(cRes.data || []);
-      if (sRes.success) setSubcategories(sRes.data || []);
+      if (cRes?.success) {
+        const cats = cRes.data || [];
+        setCategories(cats);
+        writeSwrCache('categories', cats);
+        writeSwrCache('sastha_pos_categories', cats);
+      }
+      if (sRes?.success) {
+        const subs = sRes.data || [];
+        setSubcategories(subs);
+        writeSwrCache('subcategories', subs);
+      }
     } catch (err) {
       console.error(err);
       showToast('error', err.message || 'Failed to fetch categories');
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   // --- Category Actions ---
   const handleAddCategory = async (e) => {
@@ -72,7 +149,7 @@ export default function CategoryList() {
     }
   };
 
-  const openEditCategory = (cat) => {
+  const openEditCategory = useCallback((cat) => {
     setEditingCategory(cat);
     setEditCatForm({
       name: cat.name || '',
@@ -80,7 +157,7 @@ export default function CategoryList() {
       description: cat.description || '',
     });
     setShowEditCatModal(true);
-  };
+  }, []);
 
   const handleUpdateCategory = async (e) => {
     e.preventDefault();
@@ -101,16 +178,16 @@ export default function CategoryList() {
     }
   };
 
-  const handleDeleteCategory = async (cat) => {
+  const handleDeleteCategory = useCallback(async (cat) => {
     if (!window.confirm(`Are you sure you want to delete category "${cat.name}" and its subcategories?`)) return;
     try {
       await api.delete(`/categories/${cat._id || cat.id}`);
       showToast('success', `Category "${cat.name}" deleted successfully.`);
-      fetchData();
+      fetchData(true);
     } catch (err) {
       showToast('error', err.message || 'Failed to delete category');
     }
-  };
+  }, [fetchData, showToast]);
 
   // --- Subcategory Actions ---
   const openAddSubcategory = () => {
@@ -143,7 +220,7 @@ export default function CategoryList() {
     }
   };
 
-  const openEditSubcategory = (sc) => {
+  const openEditSubcategory = useCallback((sc) => {
     setEditingSubcat(sc);
     setSubcatForm({
       name: sc.name || '',
@@ -152,7 +229,7 @@ export default function CategoryList() {
       description: sc.description || '',
     });
     setShowEditSubModal(true);
-  };
+  }, [categories]);
 
   const handleUpdateSubcategory = async (e) => {
     e.preventDefault();
@@ -173,24 +250,24 @@ export default function CategoryList() {
     }
   };
 
-  const handleDeleteSubcategory = async (sc) => {
+  const handleDeleteSubcategory = useCallback(async (sc) => {
     if (!window.confirm(`Are you sure you want to delete subcategory "${sc.name}"?`)) return;
     try {
       await api.delete(`/subcategories/${sc._id || sc.id}`);
       showToast('success', `Subcategory "${sc.name}" deleted.`);
-      fetchData();
+      fetchData(true);
     } catch (err) {
       showToast('error', err.message || 'Failed to delete subcategory');
     }
-  };
+  }, [fetchData, showToast]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-800">Categories & Subcategories</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight">Categories & Subcategories</h2>
+          <p className="text-[13px] text-slate-500 font-normal mt-0.5">
             Classification of deities, religious items, pooja articles, brass idols, and sacred finishes
           </p>
         </div>
@@ -198,7 +275,7 @@ export default function CategoryList() {
           <button
             type="button"
             onClick={openAddSubcategory}
-            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
             <i className="fas fa-plus"></i> Add Subcategory
           </button>
@@ -209,25 +286,25 @@ export default function CategoryList() {
         {/* Left Column: Add Category Form */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs h-fit space-y-4">
           <div>
-            <h3 className="font-bold text-slate-800 text-sm">Add Category</h3>
+            <h3 className="font-semibold text-slate-800 text-sm">Add Category</h3>
             <p className="text-[11px] text-slate-400">Create new high-level deity or pooja category</p>
           </div>
 
           <form onSubmit={handleAddCategory} className="space-y-3.5 text-xs">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Category Name *</label>
+              <label className="font-medium text-slate-700 block mb-1">Category Name *</label>
               <input
                 type="text"
                 required
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
                 placeholder="e.g. Temple Brass Bells"
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-amber-500 outline-none font-medium"
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-amber-500 outline-none font-normal"
               />
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Category Code (Optional)</label>
+              <label className="font-medium text-slate-700 block mb-1">Category Code (Optional)</label>
               <input
                 type="text"
                 value={newCatCode}
@@ -238,7 +315,7 @@ export default function CategoryList() {
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Description (Optional)</label>
+              <label className="font-medium text-slate-700 block mb-1">Description (Optional)</label>
               <textarea
                 rows="2"
                 value={newCatDesc}
@@ -251,7 +328,7 @@ export default function CategoryList() {
             <button
               type="submit"
               disabled={submittingCat}
-              className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold transition shadow-xs cursor-pointer flex items-center justify-center gap-2"
             >
               {submittingCat && <i className="fas fa-spinner fa-spin text-xs"></i>}
               <span>{submittingCat ? 'Adding...' : 'Add Category'}</span>
@@ -264,7 +341,7 @@ export default function CategoryList() {
           {/* Active Categories Section */}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <h3 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
                 <i className="fas fa-tags text-amber-600"></i>
                 <span>Active Categories ({categories.length})</span>
               </h3>
@@ -282,38 +359,12 @@ export default function CategoryList() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                 {categories.map((c) => (
-                  <div
+                  <CategoryCard
                     key={c._id || c.id}
-                    className="p-3.5 bg-slate-50 hover:bg-white rounded-xl border border-slate-200 hover:border-amber-300 transition-all shadow-xs flex flex-col justify-between group"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-1">
-                        <p className="font-bold text-slate-800 capitalize leading-snug">{c.name}</p>
-                        <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100">
-                          <button
-                            type="button"
-                            onClick={() => openEditCategory(c)}
-                            title="Edit Category"
-                            className="p-1 rounded-md bg-white border border-slate-200 hover:bg-amber-50 hover:border-amber-300 text-amber-700 text-[11px] transition cursor-pointer"
-                          >
-                            <i className="fas fa-edit"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteCategory(c)}
-                            title="Delete Category"
-                            className="p-1 rounded-md bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-300 text-rose-600 text-[11px] transition cursor-pointer"
-                          >
-                            <i className="fas fa-trash-alt"></i>
-                          </button>
-                        </div>
-                      </div>
-                      <p className="font-mono text-[10px] text-slate-400 mt-1">{c.code || 'CAT-AUTO'}</p>
-                      {c.description && (
-                        <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">{c.description}</p>
-                      )}
-                    </div>
-                  </div>
+                    cat={c}
+                    onEdit={openEditCategory}
+                    onDelete={handleDeleteCategory}
+                  />
                 ))}
               </div>
             )}
@@ -322,14 +373,14 @@ export default function CategoryList() {
           {/* Subcategories Section */}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <h3 className="font-semibold text-slate-800 text-sm flex items-center gap-2">
                 <i className="fas fa-sitemap text-amber-600"></i>
                 <span>Subcategories ({subcategories.length})</span>
               </h3>
               <button
                 type="button"
                 onClick={openAddSubcategory}
-                className="text-amber-700 hover:text-amber-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                className="text-amber-700 hover:text-amber-800 text-xs font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <i className="fas fa-plus-circle"></i> Add New
               </button>
@@ -347,38 +398,12 @@ export default function CategoryList() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                 {subcategories.map((sc) => (
-                  <div
+                  <SubcategoryMiniCard
                     key={sc._id || sc.id}
-                    className="p-3.5 bg-amber-50/40 hover:bg-white rounded-xl border border-amber-200/60 hover:border-amber-400 transition-all shadow-xs flex flex-col justify-between group"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-1">
-                        <p className="font-bold text-slate-800 capitalize leading-snug">{sc.name}</p>
-                        <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100">
-                          <button
-                            type="button"
-                            onClick={() => openEditSubcategory(sc)}
-                            title="Edit Subcategory"
-                            className="p-1 rounded-md bg-white border border-slate-200 hover:bg-amber-100 hover:border-amber-400 text-amber-700 text-[11px] transition cursor-pointer"
-                          >
-                            <i className="fas fa-edit"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSubcategory(sc)}
-                            title="Delete Subcategory"
-                            className="p-1 rounded-md bg-white border border-slate-200 hover:bg-rose-50 hover:border-rose-300 text-rose-600 text-[11px] transition cursor-pointer"
-                          >
-                            <i className="fas fa-trash-alt"></i>
-                          </button>
-                        </div>
-                      </div>
-                      <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold text-amber-800 bg-amber-100/70 border border-amber-200 mt-1">
-                        {sc.category_name || 'General Category'}
-                      </span>
-                      {sc.code && <p className="font-mono text-[10px] text-slate-400 mt-1">{sc.code}</p>}
-                    </div>
-                  </div>
+                    sc={sc}
+                    onEdit={openEditSubcategory}
+                    onDelete={handleDeleteSubcategory}
+                  />
                 ))}
               </div>
             )}
@@ -391,7 +416,7 @@ export default function CategoryList() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md shadow-2xl relative animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Edit Category</h3>
+              <h3 className="text-base font-semibold text-slate-900">Edit Category</h3>
               <button
                 type="button"
                 onClick={() => setShowEditCatModal(false)}
@@ -403,7 +428,7 @@ export default function CategoryList() {
 
             <form onSubmit={handleUpdateCategory} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Category Name *</label>
+                <label className="block font-medium text-slate-700 mb-1">Category Name *</label>
                 <input
                   type="text"
                   required
@@ -414,7 +439,7 @@ export default function CategoryList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Category Code</label>
+                <label className="block font-medium text-slate-700 mb-1">Category Code</label>
                 <input
                   type="text"
                   value={editCatForm.code}
@@ -424,7 +449,7 @@ export default function CategoryList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Description</label>
+                <label className="block font-medium text-slate-700 mb-1">Description</label>
                 <textarea
                   rows="3"
                   value={editCatForm.description}
@@ -445,7 +470,7 @@ export default function CategoryList() {
                 <button
                   type="submit"
                   disabled={submittingCat}
-                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-2"
+                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-semibold shadow-md cursor-pointer flex items-center gap-2"
                 >
                   {submittingCat && <i className="fas fa-spinner fa-spin text-xs"></i>}
                   <span>{submittingCat ? 'Updating...' : 'Update Category'}</span>
@@ -461,7 +486,7 @@ export default function CategoryList() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md shadow-2xl relative animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-semibold text-slate-900">
                 {showEditSubModal ? 'Edit Subcategory' : 'Add Subcategory'}
               </h3>
               <button
@@ -481,7 +506,7 @@ export default function CategoryList() {
               className="space-y-3.5 text-xs"
             >
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Parent Category *</label>
+                <label className="block font-medium text-slate-700 mb-1">Parent Category *</label>
                 <select
                   required
                   value={subcatForm.category_id}
@@ -497,7 +522,7 @@ export default function CategoryList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Subcategory Name *</label>
+                <label className="block font-medium text-slate-700 mb-1">Subcategory Name *</label>
                 <input
                   type="text"
                   required
@@ -509,7 +534,7 @@ export default function CategoryList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Subcategory Code</label>
+                <label className="block font-medium text-slate-700 mb-1">Subcategory Code</label>
                 <input
                   type="text"
                   value={subcatForm.code}
@@ -520,7 +545,7 @@ export default function CategoryList() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Description</label>
+                <label className="block font-medium text-slate-700 mb-1">Description</label>
                 <textarea
                   rows="3"
                   value={subcatForm.description}
@@ -545,7 +570,7 @@ export default function CategoryList() {
                 <button
                   type="submit"
                   disabled={submittingSubcat}
-                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-2"
+                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-semibold shadow-md cursor-pointer flex items-center gap-2"
                 >
                   {submittingSubcat && <i className="fas fa-spinner fa-spin text-xs"></i>}
                   <span>

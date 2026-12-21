@@ -293,11 +293,11 @@ export default function AnalyticsCharts({ chartsData, loading }) {
       {/* Section Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center text-sm font-black">
+          <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center text-sm font-semibold">
             <i className="fas fa-chart-line"></i>
           </div>
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">
+            <h3 className="text-sm font-semibold text-slate-900 tracking-tight">
               Business Intelligence & Sacred Analytics
             </h3>
             <p className="text-[11px] text-slate-500">
@@ -305,7 +305,7 @@ export default function AnalyticsCharts({ chartsData, loading }) {
             </p>
           </div>
         </div>
-        <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200/80 rounded-full flex items-center gap-1">
+        <span className="text-[10px] uppercase font-semibold tracking-wider px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200/80 rounded-full flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
           Live Visuals
         </span>
@@ -318,22 +318,22 @@ export default function AnalyticsCharts({ chartsData, loading }) {
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                   TURNOVER TRAJECTORY
                 </span>
-                <h4 className="text-sm font-black text-slate-900">
+                <h4 className="text-sm font-semibold text-slate-900">
                   Monthly Sales & Billing Performance
                 </h4>
               </div>
 
               {/* View Switcher Button Group */}
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-xl text-[11px] font-bold">
+              <div className="flex items-center bg-slate-100 p-0.5 rounded-xl text-[11px] font-semibold">
                 <button
                   type="button"
                   onClick={() => setSalesViewMode('sales')}
                   className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     salesViewMode === 'sales'
-                      ? 'bg-white text-amber-800 shadow-2xs font-extrabold'
+                      ? 'bg-white text-amber-800 shadow-2xs font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -344,7 +344,7 @@ export default function AnalyticsCharts({ chartsData, loading }) {
                   onClick={() => setSalesViewMode('invoices')}
                   className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     salesViewMode === 'invoices'
-                      ? 'bg-white text-blue-700 shadow-2xs font-extrabold'
+                      ? 'bg-white text-blue-700 shadow-2xs font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -363,7 +363,7 @@ export default function AnalyticsCharts({ chartsData, loading }) {
               <i className="fas fa-arrow-trend-up text-emerald-600"></i>
               <span>Steady upward growth over recent quarters</span>
             </span>
-            <span className="font-mono font-bold text-amber-800">
+            <span className="font-mono font-semibold text-amber-800">
               Latest: ₹{(trendSalesData[trendSalesData.length - 1] || 0).toLocaleString('en-IN')}
             </span>
           </div>
@@ -374,12 +374,12 @@ export default function AnalyticsCharts({ chartsData, loading }) {
           <div>
             <div className="flex items-center justify-between mb-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                   INVENTORY MIX
                 </span>
-                <h4 className="text-sm font-black text-slate-900">Stock by Sacred Material</h4>
+                <h4 className="text-sm font-semibold text-slate-900">Stock by Sacred Material</h4>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
                 {totalStockUnitsAll} Units Total
               </span>
             </div>
@@ -403,12 +403,12 @@ export default function AnalyticsCharts({ chartsData, loading }) {
           <div>
             <div className="flex items-center justify-between mb-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                   PAYMENT SETTLEMENT
                 </span>
-                <h4 className="text-sm font-black text-slate-900">Collection by Payment Mode</h4>
+                <h4 className="text-sm font-semibold text-slate-900">Collection by Payment Mode</h4>
               </div>
-              <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+              <span className="text-[10px] font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                 ₹{totalPayment.toLocaleString('en-IN')}
               </span>
             </div>
@@ -420,7 +420,7 @@ export default function AnalyticsCharts({ chartsData, loading }) {
 
           <div className="pt-3 mt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
             <span>UPI & Cash lead checkout volume</span>
-            <span className="font-bold text-slate-700">100% Reconciled</span>
+            <span className="font-semibold text-slate-700">100% Reconciled</span>
           </div>
         </div>
 
@@ -429,14 +429,14 @@ export default function AnalyticsCharts({ chartsData, loading }) {
           <div>
             <div className="flex items-center justify-between mb-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                   BESTSELLERS
                 </span>
-                <h4 className="text-sm font-black text-slate-900">
+                <h4 className="text-sm font-semibold text-slate-900">
                   Top Performing Idols & Sacred Artefacts
                 </h4>
               </div>
-              <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+              <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
                 By Total Revenue
               </span>
             </div>
@@ -451,7 +451,7 @@ export default function AnalyticsCharts({ chartsData, loading }) {
               <i className="fas fa-crown text-amber-500"></i>
               <span>High customer reverence & order turnover</span>
             </span>
-            <span className="text-xs font-bold text-amber-800">Top 5 Masterpieces</span>
+            <span className="text-xs font-semibold text-amber-800">Top 5 Masterpieces</span>
           </div>
         </div>
       </div>

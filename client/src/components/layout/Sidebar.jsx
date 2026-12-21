@@ -1,11 +1,21 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { prefetchRoute } from '../../App';
 
 export default function Sidebar({ isOpen, onClose }) {
-  const { user, logout, hasPermission } = useAuth();
+  const { user, logout } = useAuth();
   const location = useLocation();
   const currentPath = location.pathname;
+  const isBillingUser = user?.role_slug === 'billing-staff' || user?.username === 'billing';
+
+  const handleNavPrefetch = useCallback((e) => {
+    const link = e.target.closest('a[href]');
+    if (link) {
+      const href = link.getAttribute('href');
+      if (href) prefetchRoute(href);
+    }
+  }, []);
 
   const isActive = (path) => {
     if (path === '/' && (currentPath === '/' || currentPath === '/dashboard')) return true;
@@ -35,8 +45,8 @@ export default function Sidebar({ isOpen, onClose }) {
               <img src="/images/logo.png" alt="Sastha Sasti" className="w-8 h-8 object-contain" />
             </div>
             <div className="overflow-hidden">
-              <h1 className="text-sm font-extrabold text-slate-900 leading-tight truncate">Sastha Sasti</h1>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 block">Enterprise ERP</span>
+              <h1 className="font-display text-[15px] font-bold text-slate-900 leading-tight truncate tracking-tight">Sastha Sasti</h1>
+              <span className="text-[10px] uppercase font-semibold tracking-[0.08em] text-amber-700 block">Enterprise ERP</span>
             </div>
           </div>
           <button
@@ -50,14 +60,19 @@ export default function Sidebar({ isOpen, onClose }) {
         </div>
 
         {/* Scrollable Navigation Menus */}
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1 text-xs font-semibold text-slate-600">
+        <nav
+          onMouseOver={handleNavPrefetch}
+          onFocus={handleNavPrefetch}
+          onTouchStart={handleNavPrefetch}
+          className="flex-1 overflow-y-auto p-3 space-y-1 text-[13px] font-medium text-slate-600"
+        >
           {/* Executive Dashboard */}
-          {user?.username !== 'priya' && (
+          {!isBillingUser && (
             <NavLink
               to="/"
               className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
                 isActive('/')
-                  ? 'bg-amber-600 text-white font-bold shadow-md'
+                  ? 'bg-amber-600 text-white font-semibold shadow-md'
                   : 'hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
@@ -71,15 +86,15 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/pos"
             className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all ${
               isActive('/pos')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
-                : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 font-bold'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
+                : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 font-semibold'
             }`}
           >
             <div className="flex items-center gap-3">
               <i className="fas fa-cash-register text-sm w-4"></i>
               <span>POS Billing Terminal</span>
             </div>
-            <span className={`text-[9px] uppercase px-1.5 py-0.5 rounded font-extrabold ${
+            <span className={`text-[10px] uppercase px-1.5 py-0.5 rounded font-semibold ${
               isActive('/pos') ? 'bg-white/20 text-white' : 'bg-amber-200 text-amber-900'
             }`}>
               Fast
@@ -91,7 +106,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/customer-invoices"
             className={`flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
               isActive('/customer-invoices')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -101,15 +116,17 @@ export default function Sidebar({ isOpen, onClose }) {
             </div>
           </NavLink>
 
+          {!isBillingUser && (
+          <>
           {/* Product Entries Section */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Product Entries
           </div>
           <NavLink
             to="/products"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/products')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -120,7 +137,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/barcode-settings"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/barcode-settings')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -131,7 +148,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/categories"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/categories')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -142,7 +159,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/subcategories"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/subcategories')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -151,14 +168,14 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Inventory & Logistics */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Inventory & Logistics
           </div>
           <NavLink
             to="/inventory"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/inventory')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -167,14 +184,14 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Sales & Billing */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Sales & Billing
           </div>
           <NavLink
             to="/billing/invoices"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/billing/invoices')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -185,7 +202,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/sales-returns"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/sales-returns')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -194,14 +211,14 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Procurement & Sourcing */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Procurement
           </div>
           <NavLink
             to="/purchases"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/purchases')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -210,14 +227,14 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Customer CRM */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Customer CRM
           </div>
           <NavLink
             to="/customers"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/customers')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -226,7 +243,7 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Accounts & Finance */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Accounts & Ledgers
           </div>
           <NavLink
@@ -234,7 +251,7 @@ export default function Sidebar({ isOpen, onClose }) {
             end
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               currentPath === '/accounts'
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -245,7 +262,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/accounts/payments"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/accounts/payments')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -256,7 +273,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/expenses"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/expenses')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -265,14 +282,14 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Analytics & Reports */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Reports & Analytics
           </div>
           <NavLink
             to="/reports/sales"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/reports/sales')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -283,7 +300,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/reports/inventory"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/reports/inventory')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -294,7 +311,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/reports/financial"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/reports/financial')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -303,14 +320,14 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Administration */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Administration
           </div>
           <NavLink
             to="/users"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/users')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -321,7 +338,7 @@ export default function Sidebar({ isOpen, onClose }) {
             to="/settings"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/settings')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
@@ -330,30 +347,63 @@ export default function Sidebar({ isOpen, onClose }) {
           </NavLink>
 
           {/* Permissions and Credits */}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Permissions and Credits
           </div>
           <NavLink
             to="/roles"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
               isActive('/roles')
-                ? 'bg-amber-600 text-white font-bold shadow-md'
+                ? 'bg-amber-600 text-white font-semibold shadow-md'
                 : 'hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
             <i className={`fas fa-key text-sm w-4 ${isActive('/roles') ? 'text-white' : 'text-slate-400'}`}></i>
             <span>Permissions</span>
           </NavLink>
+          </>
+          )}
+
+          {/* Sales Returns (also visible to billing user) */}
+          {isBillingUser && (
+            <>
+              <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Billing Operations
+              </div>
+              <NavLink
+                to="/sales-returns"
+                className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
+                  isActive('/sales-returns')
+                    ? 'bg-amber-600 text-white font-semibold shadow-md'
+                    : 'hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <i className={`fas fa-undo-alt text-sm w-4 ${isActive('/sales-returns') ? 'text-white' : 'text-slate-400'}`}></i>
+                <span>Sales Returns</span>
+              </NavLink>
+              <NavLink
+                to="/customers"
+                className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
+                  isActive('/customers')
+                    ? 'bg-amber-600 text-white font-semibold shadow-md'
+                    : 'hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <i className={`fas fa-users text-sm w-4 ${isActive('/customers') ? 'text-white' : 'text-slate-400'}`}></i>
+                <span>Customers & Ledgers</span>
+              </NavLink>
+            </>
+          )}
         </nav>
 
         {/* User Profile Footer */}
         <div className="p-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-8 h-8 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
+            <div className="w-8 h-8 rounded-xl bg-amber-600 text-white flex items-center justify-center font-semibold text-xs shrink-0 shadow-sm">
               {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
             </div>
             <div className="overflow-hidden">
-              <div className="text-xs font-bold text-slate-800 truncate">{user?.name || 'Staff User'}</div>
+              <div className="text-xs font-semibold text-slate-800 truncate">{user?.name || 'Staff User'}</div>
               <div className="text-[10px] text-amber-700 font-semibold truncate">{user?.role_name || user?.role_slug || 'Role'}</div>
             </div>
           </div>

@@ -53,7 +53,7 @@ export default function DepartmentList() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Organizational Departments</h1>
+          <h1 className="text-xl font-bold text-slate-900">Organizational Departments</h1>
           <p className="text-xs text-slate-500">
             Divisions managing showroom sales, temple casting foundry, accounting, and inventory
           </p>
@@ -61,7 +61,7 @@ export default function DepartmentList() {
         <button
           type="button"
           onClick={() => setShowModal(true)}
-          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer"
         >
           <i className="fas fa-plus"></i> Add Department
         </button>
@@ -82,7 +82,7 @@ export default function DepartmentList() {
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 font-mono font-bold text-xs border border-amber-200">
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 font-mono font-semibold text-xs border border-amber-200">
                     {d.code}
                   </span>
                   <span className="text-xs text-slate-500 font-semibold">
@@ -90,14 +90,14 @@ export default function DepartmentList() {
                   </span>
                 </div>
 
-                <h3 className="text-base font-bold text-slate-900 mb-1.5">{d.name}</h3>
+                <h3 className="text-base font-semibold text-slate-900 mb-1.5">{d.name}</h3>
                 <p className="text-xs text-slate-500 line-clamp-2">
                   {d.description || 'Organizational operational wing.'}
                 </p>
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-[10px] uppercase font-bold text-slate-400">Active Division</span>
+                <span className="text-[10px] uppercase font-semibold text-slate-400">Active Division</span>
                 <button
                   type="button"
                   onClick={() => handleDelete(d._id || d.id, d.name)}
@@ -116,7 +116,7 @@ export default function DepartmentList() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md shadow-2xl relative">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Add Department</h3>
+              <h3 className="text-base font-semibold text-slate-900">Add Department</h3>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
@@ -128,7 +128,7 @@ export default function DepartmentList() {
 
             <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Department Name *</label>
+                <label className="block font-medium text-slate-700 mb-1">Department Name *</label>
                 <input
                   type="text"
                   required
@@ -139,7 +139,7 @@ export default function DepartmentList() {
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Department Code *</label>
+                <label className="block font-medium text-slate-700 mb-1">Department Code *</label>
                 <input
                   type="text"
                   required
@@ -150,7 +150,7 @@ export default function DepartmentList() {
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Description</label>
+                <label className="block font-medium text-slate-700 mb-1">Description</label>
                 <textarea
                   rows="3"
                   value={description}
@@ -169,7 +169,7 @@ export default function DepartmentList() {
                 </button>
                 <button
                   type="submit"
-                  className="gold-btn px-5 py-2 rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+                  className="gold-btn px-5 py-2 rounded-xl text-xs font-semibold shadow-sm cursor-pointer"
                 >
                   Save Department
                 </button>

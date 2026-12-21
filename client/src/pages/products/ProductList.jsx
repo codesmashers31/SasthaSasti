@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue, useCallback } from 'react';
 import api from '../../api/client';
 import { useToast } from '../../context/ToastContext';
+import { readSwrCache, writeSwrCache } from '../../utils/swrCache';
 
 export default function ProductList() {
   const { showToast } = useToast();
@@ -13,13 +14,14 @@ export default function ProductList() {
   const [deletingSupplierId, setDeletingSupplierId] = useState(null);
   const [deletingProductId, setDeletingProductId] = useState(null);
 
-  // Data State
-  const [products, setProducts] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [subcategories, setSubcategories] = useState([]);
-  const [supplierInvoices, setSupplierInvoices] = useState([]);
-  const [loading, setLoading] = useState(false);
+  // Data State (Instant SWR hydration from localStorage for 0ms initial paint)
+  const [products, setProducts] = useState(() => readSwrCache('products_list') || readSwrCache('sastha_pos_catalog') || []);
+  const [suppliers, setSuppliers] = useState(() => readSwrCache('suppliers_list') || []);
+  const [categories, setCategories] = useState(() => readSwrCache('categories') || readSwrCache('sastha_pos_categories') || []);
+  const [subcategories, setSubcategories] = useState(() => readSwrCache('subcategories') || []);
+  const [supplierInvoices, setSupplierInvoices] = useState(() => readSwrCache('supplier_invoices') || []);
+  const [loading, setLoading] = useState(() => readSwrCache('products_list') === null);
+  const loadedTabsRef = useRef({ invoices: false, barcode: false });
 
   // Filters State
   const [productSearch, setProductSearch] = useState('');
@@ -220,45 +222,82 @@ export default function ProductList() {
     notes: '',
   });
 
-  useEffect(() => {
-    fetchInitialData();
+  // Deferred search values so typing never stalls large table renders
+  const deferredProductSearch = useDeferredValue(productSearch);
+  const deferredSupplierSearch = useDeferredValue(supplierSearch);
+  const deferredBarcodeSearch = useDeferredValue(barcodeSearch);
+
+  const fetchTabExtras = useCallback(async (tab, force = false) => {
+    try {
+      if (tab === 'invoice-section' && (force || !loadedTabsRef.current.invoices)) {
+        const siRes = await api.get('/billing/supplier-invoices', force ? { skipCache: true } : undefined).catch(() => ({ data: [] }));
+        const siData = Array.isArray(siRes) ? siRes : (siRes?.data || []);
+        setSupplierInvoices(siData);
+        writeSwrCache('supplier_invoices', siData);
+        loadedTabsRef.current.invoices = true;
+      }
+      if (tab === 'barcode-section' && (force || !loadedTabsRef.current.barcode)) {
+        const bRes = await api.get('/barcode/settings', force ? { skipCache: true } : undefined).catch(() => ({ data: {} }));
+        if (bRes && bRes.data) {
+          if (bRes.data.prefix) setBarcodePrefix(bRes.data.prefix);
+          if (bRes.data.separator !== undefined) setBarcodeSeparator(bRes.data.separator);
+          if (bRes.data.numberLength) setBarcodeDigits(bRes.data.numberLength);
+        }
+        loadedTabsRef.current.barcode = true;
+      }
+    } catch (err) {
+      console.error('Error fetching tab data:', err);
+    }
   }, []);
 
-  const fetchInitialData = async () => {
-    setLoading(true);
+  const fetchInitialData = useCallback(async (force = false) => {
+    const reqOpts = force ? { skipCache: true } : undefined;
     try {
-      const [pRes, sRes, cRes, scRes, siRes, bRes] = await Promise.all([
-        api.get('/products?limit=500'),
-        api.get('/suppliers?limit=500'),
-        api.get('/categories'),
-        api.get('/subcategories'),
-        api.get('/billing/supplier-invoices').catch(() => ({ data: [] })),
-        api.get('/barcode/settings').catch(() => ({ data: {} })),
+      const [pRes, sRes, cRes, scRes] = await Promise.all([
+        api.get('/products?limit=500', reqOpts),
+        api.get('/suppliers?limit=500', reqOpts),
+        api.get('/categories', reqOpts),
+        api.get('/subcategories', reqOpts),
       ]);
 
       const pData = Array.isArray(pRes) ? pRes : (pRes?.data || []);
       const sData = Array.isArray(sRes) ? sRes : (sRes?.data || []);
       const cData = Array.isArray(cRes) ? cRes : (cRes?.data || []);
       const scData = Array.isArray(scRes) ? scRes : (scRes?.data || []);
-      const siData = Array.isArray(siRes) ? siRes : (siRes?.data || []);
 
       setProducts(pData);
       setSuppliers(sData);
       setCategories(cData);
       setSubcategories(scData);
-      setSupplierInvoices(siData);
 
-      if (bRes && bRes.data) {
-        if (bRes.data.prefix) setBarcodePrefix(bRes.data.prefix);
-        if (bRes.data.separator !== undefined) setBarcodeSeparator(bRes.data.separator);
-        if (bRes.data.numberLength) setBarcodeDigits(bRes.data.numberLength);
+      writeSwrCache('products_list', pData);
+      writeSwrCache('suppliers_list', sData);
+      writeSwrCache('categories', cData);
+      writeSwrCache('sastha_pos_categories', cData);
+      writeSwrCache('subcategories', scData);
+
+      // Refresh secondary tabs only if already loaded or forced
+      if (force) {
+        if (loadedTabsRef.current.invoices) fetchTabExtras('invoice-section', true);
+        if (loadedTabsRef.current.barcode) fetchTabExtras('barcode-section', true);
       }
     } catch (err) {
       console.error('Error fetching catalog data:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [fetchTabExtras]);
+
+  useEffect(() => {
+    fetchInitialData();
+  }, [fetchInitialData]);
+
+  // Lazy-load secondary tab endpoints only when user opens that tab
+  useEffect(() => {
+    if (activeTab === 'invoice-section' || activeTab === 'barcode-section') {
+      fetchTabExtras(activeTab);
+    }
+  }, [activeTab, fetchTabExtras]);
 
   // Close Category & Subcategory comboboxes on outside click
   useEffect(() => {
@@ -959,29 +998,48 @@ export default function ProductList() {
   };
 
   // -------------------------------------------------------------------------
-  // KPI Calculations (Exact to C:\xampp\htdocs\billing\billingsoftwaregod)
+  // Memoized KPI Calculations & O(1) Supplier Lookup Maps
   // -------------------------------------------------------------------------
-  const totalCatalogItems = products.length;
-  const totalBoughtUnits = products.reduce((sum, p) => sum + (parseInt(p.total_purchased_qty || p.current_stock) || 0), 0);
-  const totalInvestedInvert = products.reduce((sum, p) => {
-    const cost = parseFloat(p.purchase_price) || 0;
-    const qty = parseInt(p.total_purchased_qty || p.current_stock) || 0;
-    return sum + (cost > 0 ? (cost * (p.current_stock > 0 ? 1 : 0)) : (parseFloat(p.piece_rate || 0) * qty));
-  }, 0);
-  const totalSoldValue = products.reduce((sum, p) => {
-    const sp = parseFloat(p.selling_price) || 0;
-    const sold = parseInt(p.total_sold_qty) || 0;
-    return sum + sp * sold;
-  }, 0);
+  const { totalCatalogItems, totalBoughtUnits, totalInvestedInvert, totalSoldValue } = useMemo(() => {
+    let boughtUnits = 0;
+    let investedInvert = 0;
+    let soldValue = 0;
+    for (const p of products) {
+      const qty = parseInt(p.total_purchased_qty || p.current_stock) || 0;
+      const cost = parseFloat(p.purchase_price) || 0;
+      const sp = parseFloat(p.selling_price) || 0;
+      const sold = parseInt(p.total_sold_qty) || 0;
+      boughtUnits += qty;
+      investedInvert += cost > 0 ? (cost * (p.current_stock > 0 ? 1 : 0)) : (parseFloat(p.piece_rate || 0) * qty);
+      soldValue += sp * sold;
+    }
+    return {
+      totalCatalogItems: products.length,
+      totalBoughtUnits: boughtUnits,
+      totalInvestedInvert: investedInvert,
+      totalSoldValue: soldValue,
+    };
+  }, [products]);
+
+  const supplierLookupMap = useMemo(() => {
+    const byId = new Map();
+    const byName = new Map();
+    for (const s of suppliers) {
+      if (s._id) byId.set(String(s._id), s);
+      if (s.legacyId !== undefined && s.legacyId !== null) byId.set(String(s.legacyId), s);
+      if (s.name) byName.set(s.name, s);
+    }
+    return { byId, byName };
+  }, [suppliers]);
 
   // -------------------------------------------------------------------------
-  // Filtered Tables
+  // Filtered Tables (using deferred search queries for responsive typing)
   // -------------------------------------------------------------------------
   const filteredProducts = useMemo(() => {
+    const q = deferredProductSearch.toLowerCase();
     return products.filter((p) => {
-      const q = productSearch.toLowerCase();
       const matchesSearch =
-        !productSearch ||
+        !q ||
         p.name?.toLowerCase().includes(q) ||
         p.code?.toLowerCase().includes(q) ||
         p.sku?.toLowerCase().includes(q) ||
@@ -1000,15 +1058,15 @@ export default function ProductList() {
 
       return matchesSearch && matchesCat && matchesSupp && matchesStock;
     });
-  }, [products, productSearch, productCatFilter, productSupplierFilter, productStockFilter]);
+  }, [products, deferredProductSearch, productCatFilter, productSupplierFilter, productStockFilter]);
 
   const filteredSuppliers = useMemo(() => {
+    const q = deferredSupplierSearch.toLowerCase();
     return suppliers.filter((s) => {
-      const q = supplierSearch.toLowerCase();
       const matchesSearch =
-        !supplierSearch ||
+        !q ||
         s.name?.toLowerCase().includes(q) ||
-        s.mobile?.includes(q) ||
+        s.mobile?.includes(deferredSupplierSearch) ||
         s.city?.toLowerCase().includes(q) ||
         s.gstin?.toLowerCase().includes(q) ||
         s.supplier_code?.toLowerCase().includes(q);
@@ -1024,14 +1082,14 @@ export default function ProductList() {
 
       return matchesSearch && matchesStatus && matchesProducts;
     });
-  }, [suppliers, supplierSearch, supplierStatusFilter, supplierProductsFilter]);
+  }, [suppliers, deferredSupplierSearch, supplierStatusFilter, supplierProductsFilter]);
 
   // Barcode Filtered Products
   const filteredBarcodeProducts = useMemo(() => {
+    const q = deferredBarcodeSearch.toLowerCase().trim();
     return products.filter((p) => {
-      const q = barcodeSearch.toLowerCase().trim();
       const matchesSearch =
-        !barcodeSearch ||
+        !q ||
         p.barcode?.toLowerCase().includes(q) ||
         p.name?.toLowerCase().includes(q) ||
         p.sku?.toLowerCase().includes(q) ||
@@ -1050,7 +1108,7 @@ export default function ProductList() {
 
       return matchesSearch && matchesCat && matchesSupp;
     });
-  }, [products, barcodeSearch, barcodeCatFilter, barcodeSupplierFilter]);
+  }, [products, deferredBarcodeSearch, barcodeCatFilter, barcodeSupplierFilter]);
 
   const totalBarcodePages = Math.ceil(filteredBarcodeProducts.length / barcodePerPage) || 1;
   const paginatedBarcodeProducts = useMemo(() => {
@@ -1292,11 +1350,11 @@ export default function ProductList() {
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-            <i className="fas fa-boxes-stacked text-indigo-600"></i>
+          <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
+            <i className="fas fa-boxes-stacked text-indigo-600 text-lg"></i>
             Product Management
           </h1>
-          <p className="text-xs text-slate-500">Select an entry module below to manage your catalog and billing details</p>
+          <p className="text-[13px] text-slate-500 font-normal mt-0.5">Select an entry module below to manage your catalog and billing details</p>
         </div>
       </div>
 
@@ -1322,7 +1380,7 @@ export default function ProductList() {
             <i className="fas fa-truck text-base"></i>
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-800 group-hover:text-indigo-700 transition-colors truncate">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-indigo-700 transition-colors truncate">
               Supplier Details
             </h3>
             <p className="text-[11px] text-slate-400 truncate mt-0.5">Vendors & products</p>
@@ -1349,7 +1407,7 @@ export default function ProductList() {
             <i className="fas fa-box-open text-base"></i>
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-800 group-hover:text-amber-700 transition-colors truncate">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-amber-700 transition-colors truncate">
               Product Details
             </h3>
             <p className="text-[11px] text-slate-400 truncate mt-0.5">Catalog & inventory</p>
@@ -1376,7 +1434,7 @@ export default function ProductList() {
             <i className="fas fa-barcode text-base"></i>
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-800 group-hover:text-emerald-700 transition-colors truncate">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-emerald-700 transition-colors truncate">
               Barcode Details
             </h3>
             <p className="text-[11px] text-slate-400 truncate mt-0.5">Print labels & tags</p>
@@ -1403,7 +1461,7 @@ export default function ProductList() {
             <i className="fas fa-file-invoice-dollar text-base"></i>
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-800 group-hover:text-rose-700 transition-colors truncate">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-800 group-hover:text-rose-700 transition-colors truncate">
               Invoice Details
             </h3>
             <p className="text-[11px] text-slate-400 truncate mt-0.5">Billing & payables</p>
@@ -1418,7 +1476,7 @@ export default function ProductList() {
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5 animate-in fade-in">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
             <div>
-              <h4 className="text-xl font-extrabold text-slate-900">Supplier Management</h4>
+              <h4 className="text-xl font-semibold text-slate-900">Supplier Management</h4>
               <p className="text-xs text-slate-500 mt-1 font-medium">
                 Add new suppliers and manage product associations.
               </p>
@@ -1426,7 +1484,7 @@ export default function ProductList() {
             <button
               type="button"
               onClick={openAddSupplierModal}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-6 rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
             >
               <i className="fas fa-plus"></i> Add Supplier
             </button>
@@ -1442,7 +1500,7 @@ export default function ProductList() {
                   value={supplierSearch}
                   onChange={(e) => setSupplierSearch(e.target.value)}
                   placeholder="Search by supplier name, mobile, city, GST..."
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 font-normal"
                 />
               </div>
 
@@ -1450,7 +1508,7 @@ export default function ProductList() {
                 <select
                   value={supplierStatusFilter}
                   onChange={(e) => setSupplierStatusFilter(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-indigo-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-indigo-500 font-normal"
                 >
                   <option value="">All Statuses</option>
                   <option value="Active">Active Only</option>
@@ -1462,7 +1520,7 @@ export default function ProductList() {
                 <select
                   value={supplierProductsFilter}
                   onChange={(e) => setSupplierProductsFilter(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-indigo-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-indigo-500 font-normal"
                 >
                   <option value="">All Suppliers</option>
                   <option value="with_products">Has Products (&gt; 0)</option>
@@ -1471,7 +1529,7 @@ export default function ProductList() {
               </div>
 
               <div className="lg:col-span-2 flex items-center justify-end gap-2">
-                <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg border border-indigo-100 whitespace-nowrap">
+                <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg border border-indigo-100 whitespace-nowrap">
                   {filteredSuppliers.length} Suppliers
                 </span>
               </div>
@@ -1481,7 +1539,7 @@ export default function ProductList() {
           {/* Supplier Table */}
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-4">Supplier</th>
                   <th className="py-3 px-4">Mobile</th>
@@ -1507,7 +1565,7 @@ export default function ProductList() {
                   <tr>
                     <td colSpan="6" className="py-12 text-center text-slate-400">
                       <i className="fas fa-truck text-3xl mb-2 text-slate-300 block"></i>
-                      <p className="font-bold text-slate-600 text-sm">No suppliers found</p>
+                      <p className="font-medium text-slate-600 text-sm">No suppliers found</p>
                       <p className="text-xs mt-1">Click "Add Supplier" to create your first vendor.</p>
                     </td>
                   </tr>
@@ -1521,24 +1579,24 @@ export default function ProductList() {
                     return (
                       <tr key={s._id || s.id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-3 px-4">
-                          <div className="font-bold text-slate-800 hover:text-indigo-600 transition-colors cursor-pointer" title="Supplier Name">{s.name}</div>
+                          <div className="font-semibold text-slate-800 hover:text-indigo-600 transition-colors cursor-pointer" title="Supplier Name">{s.name}</div>
                           <div className="text-[10px] text-slate-500 mt-0.5 flex items-center gap-2">
                             <span><i className="fas fa-map-marker-alt text-slate-400 mr-1"></i>{s.city || 'Tamil Nadu'}</span>
                             {s.email && <span>• <i className="fas fa-envelope text-slate-400 mx-1"></i>{s.email}</span>}
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-mono font-bold text-slate-700">{s.mobile || '—'}</td>
+                        <td className="py-3 px-4 font-mono font-semibold text-slate-700">{s.mobile || '—'}</td>
                         <td className="py-3 px-4">
                           {count > 0 ? (
                             <button
                               type="button"
                               onClick={() => openSupplierSheet(s)}
-                              className="group inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white transition-all font-bold text-xs shadow-xs border border-indigo-200 hover:border-indigo-600 cursor-pointer"
+                              className="group inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white transition-all font-semibold text-xs shadow-xs border border-indigo-200 hover:border-indigo-600 cursor-pointer"
                               title={`Click to view all ${count} products & sales sheet`}
                             >
                               <i className="fas fa-boxes text-indigo-500 group-hover:text-white transition-colors"></i>
                               <span>{count} Products</span>
-                              <span className="text-[9px] bg-white text-indigo-700 group-hover:bg-indigo-500 group-hover:text-white px-1.5 py-0.5 rounded-md border border-indigo-200 group-hover:border-indigo-400 font-extrabold uppercase tracking-wider transition-colors">
+                              <span className="text-[10px] bg-white text-indigo-700 group-hover:bg-indigo-500 group-hover:text-white px-1.5 py-0.5 rounded-md border border-indigo-200 group-hover:border-indigo-400 font-semibold uppercase tracking-wider transition-colors">
                                 View Sheet
                               </span>
                             </button>
@@ -1557,7 +1615,7 @@ export default function ProductList() {
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-600 font-semibold">{s.gstin || s.gst_number || 'N/A'}</td>
                         <td className="py-3 px-4">
                           <span
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${
                               (s.status || 'active').toLowerCase() === 'active'
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 : 'bg-slate-100 text-slate-600 border border-slate-200'
@@ -1620,7 +1678,7 @@ export default function ProductList() {
         <div className="bg-amber-50/50 border border-amber-100 rounded-2xl p-6 shadow-inner space-y-5 animate-in fade-in">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left mb-2">
             <div>
-              <h4 className="text-xl font-extrabold text-amber-900">Product Management</h4>
+              <h4 className="text-xl font-semibold text-amber-900">Product Management</h4>
               <p className="text-xs text-amber-600/80 mt-1 font-medium">
                 Add new products to your catalog, track investments (Invert), and monitor sales.
               </p>
@@ -1628,7 +1686,7 @@ export default function ProductList() {
             <button
               type="button"
               onClick={() => openProductModal()}
-              className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 px-6 rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
+              className="bg-amber-500 hover:bg-amber-600 text-white font-semibold py-2.5 px-6 rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
             >
               <i className="fas fa-plus"></i> Add Products Detail
             </button>
@@ -1637,37 +1695,37 @@ export default function ProductList() {
           {/* Product Overview KPI Cards: Evlo Vangunom, Evlo Invert, Evlo Sales */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white border border-amber-200/90 rounded-xl p-3 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-amber-700/80 block">
+              <span className="text-[10px] font-semibold uppercase text-amber-700/80 block">
                 <i className="fas fa-boxes text-amber-500 mr-1"></i> Total Catalog Items
               </span>
-              <span className="text-base sm:text-lg font-black text-amber-950 font-mono">
+              <span className="text-base sm:text-lg font-bold text-amber-950 font-mono">
                 {totalCatalogItems} Products
               </span>
             </div>
 
             <div className="bg-white border border-indigo-200/90 rounded-xl p-3 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-indigo-700/80 block">
+              <span className="text-[10px] font-semibold uppercase text-indigo-700/80 block">
                 <i className="fas fa-truck-loading text-indigo-500 mr-1"></i> Total Purchased
               </span>
-              <span className="text-base sm:text-lg font-black text-indigo-950 font-mono">
+              <span className="text-base sm:text-lg font-bold text-indigo-950 font-mono">
                 {totalBoughtUnits} Units
               </span>
             </div>
 
             <div className="bg-white border border-amber-200/90 rounded-xl p-3 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-amber-700/80 block">
+              <span className="text-[10px] font-semibold uppercase text-amber-700/80 block">
                 <i className="fas fa-coins text-amber-600 mr-1"></i> Total Investment
               </span>
-              <span className="text-base sm:text-lg font-black text-amber-900 font-mono">
+              <span className="text-base sm:text-lg font-bold text-amber-900 font-mono">
                 ₹{totalInvestedInvert.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
 
             <div className="bg-white border border-emerald-200/90 rounded-xl p-3 shadow-xs">
-              <span className="text-[10px] font-bold uppercase text-emerald-700/80 block">
+              <span className="text-[10px] font-semibold uppercase text-emerald-700/80 block">
                 <i className="fas fa-chart-line text-emerald-600 mr-1"></i> Total Sales (Sold Value)
               </span>
-              <span className="text-base sm:text-lg font-black text-emerald-900 font-mono">
+              <span className="text-base sm:text-lg font-bold text-emerald-900 font-mono">
                 ₹{totalSoldValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
@@ -1683,7 +1741,7 @@ export default function ProductList() {
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
                   placeholder="Search product name, SKU, barcode, supplier..."
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-amber-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-amber-500 font-normal"
                 />
                 {productSearch && (
                   <button
@@ -1700,7 +1758,7 @@ export default function ProductList() {
                 <select
                   value={productCatFilter}
                   onChange={(e) => setProductCatFilter(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-amber-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-amber-500 font-normal"
                 >
                   <option value="">All Categories</option>
                   {categories.map((c) => (
@@ -1715,7 +1773,7 @@ export default function ProductList() {
                 <select
                   value={productSupplierFilter}
                   onChange={(e) => setProductSupplierFilter(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-amber-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-amber-500 font-normal"
                 >
                   <option value="">All Suppliers</option>
                   {suppliers.map((s) => (
@@ -1730,7 +1788,7 @@ export default function ProductList() {
                 <select
                   value={productStockFilter}
                   onChange={(e) => setProductStockFilter(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-amber-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-amber-500 font-normal"
                 >
                   <option value="">All Stock</option>
                   <option value="in_stock">In Stock (&gt; 0)</option>
@@ -1754,7 +1812,7 @@ export default function ProductList() {
                 >
                   <i className="fas fa-undo text-[10px]"></i> Reset Filters
                 </button>
-                <span className="text-[11px] font-bold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap">
+                <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap">
                   {filteredProducts.length} Products
                 </span>
               </div>
@@ -1764,7 +1822,7 @@ export default function ProductList() {
           {/* Product Table (Exact columns matching C:\xampp\htdocs\billing\billingsoftwaregod) */}
           <div className="overflow-x-auto rounded-xl border border-amber-200">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-amber-100/60 text-amber-800 uppercase text-[10px] font-extrabold border-b border-amber-200 tracking-wider">
+              <thead className="bg-amber-100/60 text-amber-800 uppercase text-[10px] font-semibold border-b border-amber-200 tracking-wider">
                 <tr>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[180px]">Product</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[130px]">Category & Supplier</th>
@@ -1794,7 +1852,7 @@ export default function ProductList() {
                   <tr>
                     <td colSpan="8" className="py-12 text-center text-amber-400">
                       <i className="fas fa-box-open text-3xl mb-3 block text-amber-300"></i>
-                      <p className="font-bold text-amber-600 text-sm">No products found</p>
+                      <p className="font-medium text-amber-600 text-sm">No products found</p>
                       <p className="text-xs mt-1">Click "Add Products Detail" to create your first entry.</p>
                     </td>
                   </tr>
@@ -1810,33 +1868,30 @@ export default function ProductList() {
                     const totalSalesRevenue = sold * sellPrice;
 
                     return (
-                      <tr key={p._id || p.id} className="hover:bg-amber-50/30 transition-colors">
+                      <tr key={p._id || p.id} className="cv-row hover:bg-amber-50/30 transition-colors">
                         <td className="py-3.5 px-4">
-                          <strong className="text-slate-900 font-bold block text-sm">{p.name}</strong>
-                          <span className="font-mono text-[11px] text-amber-800 font-bold">{p.sku || p.code}</span>
+                          <strong className="text-slate-900 font-semibold block text-sm">{p.name}</strong>
+                          <span className="font-mono text-[11px] text-amber-800 font-semibold">{p.sku || p.code}</span>
                           <span className="font-mono text-[10px] text-slate-400 block">{p.barcode || '—'}</span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
                             {p.category_name || 'General'}
                           </span>
                           {p.supplier_name ? (
                             <button
                               type="button"
                               onClick={() => {
-                                const matched = suppliers.find(
-                                  (s) =>
-                                    String(s._id) === String(p.supplier_id) ||
-                                    String(s.legacyId) === String(p.supplier_id) ||
-                                    s.name === p.supplier_name
-                                );
+                                const matched =
+                                  supplierLookupMap.byId.get(String(p.supplier_id)) ||
+                                  supplierLookupMap.byName.get(p.supplier_name);
                                 if (matched) {
                                   openSupplierSheet(matched);
                                 } else {
-                                  setActiveSection('suppliers');
+                                  setActiveTab('supplier-section');
                                 }
                               }}
-                              className="text-[11px] text-indigo-600 hover:text-indigo-800 hover:underline font-bold block mt-1 text-left cursor-pointer transition-colors"
+                              className="text-[11px] text-indigo-600 hover:text-indigo-800 hover:underline font-semibold block mt-1 text-left cursor-pointer transition-colors"
                               title="Click to view Supplier sheet & associated products"
                             >
                               <i className="fas fa-truck mr-1 text-[10px]"></i>
@@ -1850,23 +1905,23 @@ export default function ProductList() {
                           <div className="text-slate-700 text-xs">
                             Cost: <strong>₹{pieceRate.toFixed(2)}</strong>
                           </div>
-                          <div className="text-emerald-700 font-bold text-xs">
+                          <div className="text-emerald-700 font-semibold text-xs">
                             Sell: ₹{sellPrice.toFixed(2)}{' '}
                             <span className="text-[10px] text-amber-600 font-semibold font-sans">({margin}%)</span>
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-center font-mono">
                           <div className="flex items-center justify-center gap-1.5 text-xs">
-                            <span className="text-indigo-700 font-bold" title="Total Purchased">
+                            <span className="text-indigo-700 font-semibold" title="Total Purchased">
                               {bought}
                             </span>
                             <span className="text-slate-300">/</span>
-                            <span className="text-emerald-600 font-bold" title="Sold">
+                            <span className="text-emerald-600 font-semibold" title="Sold">
                               {sold}
                             </span>
                             <span className="text-slate-300">/</span>
                             <span
-                              className={`font-black ${
+                              className={`font-semibold ${
                                 stock <= 0 ? 'text-rose-600' : stock <= 2 ? 'text-amber-600' : 'text-slate-900'
                               }`}
                               title="Available Stock"
@@ -1876,19 +1931,19 @@ export default function ProductList() {
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono">
-                          <div className="text-amber-800 text-xs font-bold">
+                          <div className="text-amber-800 text-xs font-semibold">
                             Inv: ₹{totalInvert.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </div>
-                          <div className="text-emerald-700 text-xs font-bold">
+                          <div className="text-emerald-700 text-xs font-semibold">
                             Sale: ₹{totalSalesRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-center">
-                          <span className="text-[10px] font-bold text-slate-600 font-mono">{p.gst_percent !== undefined ? p.gst_percent : 0}%</span>
+                          <span className="text-[10px] font-semibold text-slate-600 font-mono">{p.gst_percent !== undefined ? p.gst_percent : 0}%</span>
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
                               stock <= 0
                                 ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                 : (p.status || 'active').toLowerCase() === 'active'
@@ -1936,7 +1991,7 @@ export default function ProductList() {
           {/* Header */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
-              <h4 className="text-xl font-extrabold text-emerald-950 flex items-center gap-2">
+              <h4 className="text-xl font-semibold text-emerald-950 flex items-center gap-2">
                 <i className="fas fa-barcode text-emerald-600"></i>
                 Barcode Management
               </h4>
@@ -1947,7 +2002,7 @@ export default function ProductList() {
             <button
               type="button"
               onClick={printAllBarcodes}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-6 rounded-xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-6 rounded-xl text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer"
             >
               <i className="fas fa-barcode"></i> Print All Barcodes
             </button>
@@ -1967,7 +2022,7 @@ export default function ProductList() {
                     setBarcodeCurrentPage(1);
                   }}
                   placeholder="Search Barcode No., Product Name, SKU, Supplier..."
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-normal"
                 />
                 {barcodeSearch && (
                   <button
@@ -1991,7 +2046,7 @@ export default function ProductList() {
                     setBarcodeCatFilter(e.target.value);
                     setBarcodeCurrentPage(1);
                   }}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-normal"
                 >
                   <option value="">All Categories</option>
                   {categories.map((c) => (
@@ -2010,7 +2065,7 @@ export default function ProductList() {
                     setBarcodeSupplierFilter(e.target.value);
                     setBarcodeCurrentPage(1);
                   }}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-normal"
                 >
                   <option value="">All Suppliers</option>
                   {suppliers.map((s) => (
@@ -2036,7 +2091,7 @@ export default function ProductList() {
                 >
                   <i className="fas fa-undo text-[10px]"></i> Reset
                 </button>
-                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 whitespace-nowrap">
+                <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 whitespace-nowrap">
                   {filteredBarcodeProducts.length} Barcodes
                 </span>
               </div>
@@ -2046,7 +2101,7 @@ export default function ProductList() {
           {/* Barcode Products Table */}
           <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-xs">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-100/90 text-slate-700 uppercase text-[10px] font-bold border-b border-slate-200">
+              <thead className="bg-slate-100/90 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-4 min-w-[150px]">Barcode No.</th>
                   <th className="py-3 px-4 min-w-[220px]">Product Name & SKU</th>
@@ -2062,7 +2117,7 @@ export default function ProductList() {
                   <tr>
                     <td colSpan="7" className="py-12 text-center text-slate-400">
                       <i className="fas fa-barcode text-3xl mb-3 block text-slate-300"></i>
-                      <p className="font-bold text-slate-600 text-sm">No barcodes found</p>
+                      <p className="font-medium text-slate-600 text-sm">No barcodes found</p>
                       <p className="text-xs mt-1">Add products or suppliers to generate barcodes.</p>
                     </td>
                   </tr>
@@ -2072,24 +2127,24 @@ export default function ProductList() {
                     return (
                       <tr key={p._id || p.id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-mono font-bold text-xs border border-emerald-200">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-mono font-semibold text-xs border border-emerald-200">
                             <i className="fas fa-barcode text-emerald-600"></i>
                             {barcodeVal}
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-bold text-slate-900">{p.name}</div>
+                          <div className="font-semibold text-slate-900">{p.name}</div>
                           <span className="font-mono text-[10px] text-slate-400">{p.sku || 'SKU-NONE'}</span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[10px]">
                             {p.category_name || 'General'}
                           </span>
                         </td>
                         <td className="py-3 px-4 font-medium text-slate-700">
                           {p.supplier_name || '—'}
                         </td>
-                        <td className="py-3 px-4 text-center font-mono font-bold">
+                        <td className="py-3 px-4 text-center font-mono font-semibold">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] ${
                               (p.current_stock || 0) > 0
@@ -2100,14 +2155,14 @@ export default function ProductList() {
                             {p.current_stock || 0}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
+                        <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-700">
                           ₹{Number(p.selling_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                         <td className="py-3 px-4 text-right">
                           <button
                             type="button"
                             onClick={() => printSingleBarcode(p)}
-                            className="bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+                            className="bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <i className="fas fa-print text-[11px]"></i> Print Label
                           </button>
@@ -2138,7 +2193,7 @@ export default function ProductList() {
                       setBarcodePerPage(Number(e.target.value));
                       setBarcodeCurrentPage(1);
                     }}
-                    className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs outline-none focus:border-emerald-500 font-bold text-slate-700 cursor-pointer"
+                    className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs outline-none focus:border-emerald-500 font-normal text-slate-700 cursor-pointer"
                   >
                     <option value="10">10</option>
                     <option value="25">25</option>
@@ -2155,18 +2210,18 @@ export default function ProductList() {
                     type="button"
                     disabled={barcodeCurrentPage <= 1}
                     onClick={() => setBarcodeCurrentPage((prev) => Math.max(1, prev - 1))}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-bold text-xs"
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-semibold text-xs"
                   >
                     Prev
                   </button>
-                  <span className="px-2 font-bold text-slate-700">
+                  <span className="px-2 font-semibold text-slate-700">
                     {barcodeCurrentPage} / {totalBarcodePages}
                   </span>
                   <button
                     type="button"
                     disabled={barcodeCurrentPage >= totalBarcodePages}
                     onClick={() => setBarcodeCurrentPage((prev) => Math.min(totalBarcodePages, prev + 1))}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-bold text-xs"
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-semibold text-xs"
                   >
                     Next
                   </button>
@@ -2183,7 +2238,7 @@ export default function ProductList() {
       {activeTab === 'invoice-section' && (
         <div className="bg-white border border-rose-200/90 rounded-2xl p-6 shadow-sm space-y-6 animate-in fade-in">
           <div className="border-b border-slate-100 pb-4">
-            <h4 className="text-xl font-extrabold text-slate-900">Supplier Invoices Register</h4>
+            <h4 className="text-xl font-semibold text-slate-900">Supplier Invoices Register</h4>
             <p className="text-xs text-slate-500 mt-1 font-medium">
               Manage supplier purchase amounts, track payments, and update settlement status.
             </p>
@@ -2191,13 +2246,13 @@ export default function ProductList() {
 
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="py-3.5 px-4 font-bold text-slate-700">Supplier</th>
-                  <th className="py-3.5 px-4 font-bold text-slate-700">Purchased Amount</th>
-                  <th className="py-3.5 px-4 font-bold text-slate-700">Paid Amount</th>
-                  <th className="py-3.5 px-4 font-bold text-slate-700">Balance Due</th>
-                  <th className="py-3.5 px-4 font-bold text-slate-700">Payment Status</th>
+                  <th className="py-3.5 px-4 font-semibold text-slate-700">Supplier</th>
+                  <th className="py-3.5 px-4 font-semibold text-slate-700">Purchased Amount</th>
+                  <th className="py-3.5 px-4 font-semibold text-slate-700">Paid Amount</th>
+                  <th className="py-3.5 px-4 font-semibold text-slate-700">Balance Due</th>
+                  <th className="py-3.5 px-4 font-semibold text-slate-700">Payment Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -2210,19 +2265,19 @@ export default function ProductList() {
                 ) : (
                   suppliers.map((s) => (
                     <tr key={s._id || s.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{s.name}</td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
+                      <td className="py-3.5 px-4 font-semibold text-slate-900">{s.name}</td>
+                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
                         ₹{(s.total_purchased || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-700">
+                      <td className="py-3.5 px-4 font-mono font-semibold text-emerald-700">
                         ₹{(s.total_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-rose-700">
+                      <td className="py-3.5 px-4 font-mono font-semibold text-rose-700">
                         ₹{(s.balance_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-3.5 px-4">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                             s.payment_status === 'Paid'
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : s.payment_status === 'Partially Paid'
@@ -2250,7 +2305,7 @@ export default function ProductList() {
           <div className="bg-white rounded-2xl w-full max-w-5xl shadow-2xl relative animate-in fade-in zoom-in-95 my-auto max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-20 shadow-xs">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
                 <i className="fas fa-box-open text-amber-600"></i>
                 <span>{editingProductId ? 'Edit Product Details' : 'Add Products Detail'}</span>
               </h3>
@@ -2270,7 +2325,7 @@ export default function ProductList() {
             <form onSubmit={handleSaveProductDetail} id="product-detail-modal-form" className="p-6 space-y-6 overflow-y-auto flex-1 text-xs">
               {/* 1. Supplier Information */}
               <div className="bg-indigo-50/30 p-5 rounded-xl border border-indigo-100">
-                <h4 className="text-sm font-bold text-slate-800 border-b border-indigo-200 pb-2 mb-4 flex items-center gap-2">
+                <h4 className="text-sm font-semibold text-slate-800 border-b border-indigo-200 pb-2 mb-4 flex items-center gap-2">
                   <i className="fas fa-truck text-indigo-500"></i>
                   <span>1. Supplier Information</span>
                 </h4>
@@ -2278,13 +2333,13 @@ export default function ProductList() {
                   {/* Supplier Combobox */}
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-slate-700">
+                      <label className="block text-xs font-medium text-slate-700">
                         Supplier Name
                       </label>
                       <button
                         type="button"
                         onClick={openQuickAddSupplierModal}
-                        className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 hover:underline cursor-pointer"
                       >
                         <i className="fas fa-plus-circle text-xs"></i> + New Supplier
                       </button>
@@ -2296,7 +2351,7 @@ export default function ProductList() {
                         onClick={() => setSupplierComboboxOpen(!supplierComboboxOpen)}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-left flex items-center justify-between outline-none focus:border-indigo-500 hover:border-slate-300 shadow-xs cursor-pointer"
                       >
-                        <span className={`truncate font-medium ${selectedSupplierObj ? 'text-slate-900 font-bold' : 'text-slate-400'}`}>
+                        <span className={`truncate font-medium ${selectedSupplierObj ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
                           {selectedSupplierObj ? selectedSupplierObj.name : 'Select or search supplier...'}
                         </span>
                         <i className="fas fa-chevron-down text-xs text-slate-400"></i>
@@ -2311,7 +2366,7 @@ export default function ProductList() {
                               value={supplierSearchTerm}
                               onChange={(e) => setSupplierSearchTerm(e.target.value)}
                               placeholder="Search supplier by name, mobile, city..."
-                              className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 font-medium"
+                              className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 font-normal"
                               autoFocus
                             />
                           </div>
@@ -2333,7 +2388,7 @@ export default function ProductList() {
                                     <strong className="text-slate-900 block">{s.name}</strong>
                                     <span className="text-[10px] text-slate-400 font-mono">{s.mobile || s.city || 'Vendor'}</span>
                                   </div>
-                                  <span className="text-[10px] font-mono text-indigo-700 font-bold">{s.supplier_code || 'SUP'}</span>
+                                  <span className="text-[10px] font-mono text-indigo-700 font-semibold">{s.supplier_code || 'SUP'}</span>
                                 </button>
                               ))}
                           </div>
@@ -2345,13 +2400,13 @@ export default function ProductList() {
                                 setSupplierComboboxOpen(false);
                                 openQuickAddSupplierModal();
                               }}
-                              className="w-full text-left px-3 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors flex items-center justify-between border border-indigo-200 cursor-pointer"
+                              className="w-full text-left px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors flex items-center justify-between border border-indigo-200 cursor-pointer"
                             >
                               <span className="flex items-center gap-1.5">
                                 <i className="fas fa-user-plus text-indigo-600"></i>
                                 <span>+ Add New Supplier</span>
                               </span>
-                              <span className="text-[10px] bg-white text-indigo-600 px-1.5 py-0.5 rounded font-mono uppercase tracking-wider font-black">
+                              <span className="text-[10px] bg-white text-indigo-600 px-1.5 py-0.5 rounded font-mono uppercase tracking-wider font-semibold">
                                 Quick Add
                               </span>
                             </button>
@@ -2363,7 +2418,7 @@ export default function ProductList() {
 
                   {/* Supply Date */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
                       Supply / Purchase Date
                     </label>
                     <input
@@ -2379,14 +2434,14 @@ export default function ProductList() {
               {/* 2. Products Supplied (Multi-row dynamic fields) */}
               <div className="bg-slate-50/50 p-5 rounded-xl border border-slate-200 space-y-4">
                 <div className="flex justify-between items-center border-b border-slate-200 pb-2">
-                  <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
                     <i className="fas fa-box-open text-amber-500"></i>
                     <span>2. Products Supplied</span>
                   </h4>
                   <button
                     type="button"
                     onClick={addProductRow}
-                    className="text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1.5 rounded-lg font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                    className="text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1.5 rounded-lg font-semibold transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <i className="fas fa-plus"></i> Add Another Product
                   </button>
@@ -2411,7 +2466,7 @@ export default function ProductList() {
 
                       {/* Product Name - MANDATORY */}
                       <div className="md:col-span-1">
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">
                           Product Name <span className="text-rose-500">*</span>
                         </label>
                         <input
@@ -2420,21 +2475,21 @@ export default function ProductList() {
                           value={row.name}
                           onChange={(e) => handleProductRowChange(idx, 'name', e.target.value)}
                           placeholder="e.g. Brass Ganesha Idol"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-semibold text-slate-900"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-normal text-slate-900"
                         />
                       </div>
 
                       {/* Category Combobox */}
                       <div className="relative cat-combobox-wrapper">
                         <div className="flex items-center justify-between mb-1">
-                          <label className="block text-[10px] font-bold text-slate-700">Category</label>
+                          <label className="block text-[10px] font-medium text-slate-700">Category</label>
                           <button
                             type="button"
                             onClick={() => openQuickAddCategoryModal(idx, row.category)}
-                            className="text-[10px] text-amber-700 hover:text-amber-800 font-bold flex items-center gap-0.5 cursor-pointer"
+                            className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-0.5 cursor-pointer"
                             title="Add new category"
                           >
-                            <i className="fas fa-plus-circle text-[9px]"></i> New
+                            <i className="fas fa-plus-circle text-[10px]"></i> New
                           </button>
                         </div>
                         <input
@@ -2446,7 +2501,7 @@ export default function ProductList() {
                             setActiveCatDropdownIdx(idx);
                           }}
                           placeholder="Search or type Category"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-medium"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
                         />
                         {activeCatDropdownIdx === idx && (
                           <div
@@ -2485,7 +2540,7 @@ export default function ProductList() {
                                 openQuickAddCategoryModal(idx, row.category);
                                 setActiveCatDropdownIdx(null);
                               }}
-                              className="w-full text-left px-3 py-2 text-xs font-bold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="w-full text-left px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <i className="fas fa-plus text-[10px]"></i> Add Category "{row.category || 'New'}"
                             </button>
@@ -2496,14 +2551,14 @@ export default function ProductList() {
                       {/* Subcategory Combobox */}
                       <div className="relative subcat-combobox-wrapper">
                         <div className="flex items-center justify-between mb-1">
-                          <label className="block text-[10px] font-bold text-slate-700">Subcategory</label>
+                          <label className="block text-[10px] font-medium text-slate-700">Subcategory</label>
                           <button
                             type="button"
                             onClick={() => openQuickAddSubcategoryModal(idx, row.subcategory, row.category)}
-                            className="text-[10px] text-amber-700 hover:text-amber-800 font-bold flex items-center gap-0.5 cursor-pointer"
+                            className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-0.5 cursor-pointer"
                             title="Add new subcategory"
                           >
-                            <i className="fas fa-plus-circle text-[9px]"></i> New
+                            <i className="fas fa-plus-circle text-[10px]"></i> New
                           </button>
                         </div>
                         <input
@@ -2515,7 +2570,7 @@ export default function ProductList() {
                             setActiveSubcatDropdownIdx(idx);
                           }}
                           placeholder="Search or type Subcat"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-medium"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
                         />
                         {activeSubcatDropdownIdx === idx && (
                           <div
@@ -2568,7 +2623,7 @@ export default function ProductList() {
                                 openQuickAddSubcategoryModal(idx, row.subcategory, row.category);
                                 setActiveSubcatDropdownIdx(null);
                               }}
-                              className="w-full text-left px-3 py-2 text-xs font-bold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="w-full text-left px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <i className="fas fa-plus text-[10px]"></i> Add Subcategory "{row.subcategory || 'New'}"
                             </button>
@@ -2578,20 +2633,20 @@ export default function ProductList() {
 
                       {/* Pieces Count */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Pieces Count</label>
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">Pieces Count</label>
                         <input
                           type="number"
                           min="0"
                           value={row.units}
                           onChange={(e) => handleProductRowChange(idx, 'units', e.target.value)}
                           placeholder="e.g. 10"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold outline-none focus:border-amber-500"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono font-normal outline-none focus:border-amber-500"
                         />
                       </div>
 
                       {/* One Piece Rate */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">One Piece Rate (₹)</label>
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">One Piece Rate (₹)</label>
                         <input
                           type="number"
                           step="0.01"
@@ -2604,20 +2659,20 @@ export default function ProductList() {
 
                       {/* Total Purchase Price (Read-only) */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Total Purchase Price (₹)</label>
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">Total Purchase Price (₹)</label>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={row.purchase_price}
                           readOnly
-                          className="w-full bg-slate-100 border border-slate-200 text-slate-600 font-bold font-mono rounded-lg px-2.5 py-1.5 text-xs outline-none cursor-not-allowed"
+                          className="w-full bg-slate-100 border border-slate-200 text-slate-600 font-normal font-mono rounded-lg px-2.5 py-1.5 text-xs outline-none cursor-not-allowed"
                         />
                       </div>
 
                       {/* Margin Percentage */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Margin Percentage (%)</label>
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">Margin Percentage (%)</label>
                         <input
                           type="number"
                           step="0.01"
@@ -2630,20 +2685,20 @@ export default function ProductList() {
 
                       {/* Selling Price */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Selling Price (₹)</label>
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">Selling Price (₹)</label>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={row.selling_price}
                           onChange={(e) => handleProductRowChange(idx, 'selling_price', e.target.value)}
-                          className="w-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold font-mono rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500"
+                          className="w-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-normal font-mono rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500"
                         />
                       </div>
 
                       {/* GST */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">GST (%)</label>
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">GST (%)</label>
                         <input
                           type="number"
                           step="0.1"
@@ -2657,14 +2712,14 @@ export default function ProductList() {
 
                       {/* Barcode */}
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Barcode</label>
+                        <label className="block text-[10px] font-medium text-slate-700 mb-1">Barcode</label>
                         <div className="relative">
                           <input
                             type="text"
                             value={row.barcode}
                             onChange={(e) => handleProductRowChange(idx, 'barcode', e.target.value)}
                             placeholder="Scan or enter barcode"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-800 font-mono font-bold outline-none focus:border-amber-500"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-800 font-mono font-normal outline-none focus:border-amber-500"
                           />
                           <i className="fas fa-barcode absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                         </div>
@@ -2688,24 +2743,24 @@ export default function ProductList() {
 
               {/* 3. Payment Information */}
               <div className="bg-emerald-50/30 p-5 rounded-xl border border-emerald-100 space-y-4">
-                <h4 className="text-sm font-bold text-slate-800 border-b border-emerald-200 pb-2 flex items-center gap-2">
+                <h4 className="text-sm font-semibold text-slate-800 border-b border-emerald-200 pb-2 flex items-center gap-2">
                   <i className="fas fa-credit-card text-emerald-500"></i>
                   <span>3. Payment Information</span>
                 </h4>
 
                 <div className="mb-4">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Total Amount Purchased (₹)</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Total Amount Purchased (₹)</label>
                   <input
                     type="number"
                     step="0.01"
                     min="0"
                     value={productDetailForm.total_amount_purchased}
                     readOnly
-                    className="w-full md:w-1/3 bg-white border border-slate-200 text-slate-800 font-bold font-mono rounded-xl px-3 py-2 text-sm outline-none cursor-not-allowed"
+                    className="w-full md:w-1/3 bg-white border border-slate-200 text-slate-800 font-normal font-mono rounded-xl px-3 py-2 text-sm outline-none cursor-not-allowed"
                   />
                 </div>
 
-                <label className="block text-xs font-bold text-slate-700 mb-2">Select Payment Methods</label>
+                <label className="block text-xs font-medium text-slate-700 mb-2">Select Payment Methods</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
                   {['Cash', 'Card', 'UPI', 'Bank Transfer', 'Credit'].map((method) => (
                     <div
@@ -2719,7 +2774,7 @@ export default function ProductList() {
                           onChange={() => handlePaymentCheckboxChange(method)}
                           className="w-4 h-4 text-emerald-600 border-slate-300 rounded focus:ring-emerald-500 cursor-pointer"
                         />
-                        <span className="text-xs font-bold text-slate-700">{method}</span>
+                        <span className="text-xs font-semibold text-slate-700">{method}</span>
                       </label>
 
                       {productDetailForm.payment_methods[method] && (
@@ -2730,7 +2785,7 @@ export default function ProductList() {
                           value={productDetailForm.payment_amounts[method]}
                           onChange={(e) => handlePaymentAmountChange(method, e.target.value)}
                           placeholder={`${method} (₹)`}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-emerald-500 font-mono font-bold animate-in fade-in"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-emerald-500 font-mono font-normal animate-in fade-in"
                           autoFocus
                         />
                       )}
@@ -2740,24 +2795,24 @@ export default function ProductList() {
 
                 <div className="pt-3 border-t border-emerald-200 grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Total Amount Paid (₹)</label>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Total Amount Paid (₹)</label>
                     <input
                       type="number"
                       step="0.01"
                       min="0"
                       value={productDetailForm.total_amount_paid}
                       readOnly
-                      className="w-full bg-emerald-100 border border-emerald-300 text-emerald-900 font-black font-mono rounded-xl px-3 py-2 text-sm outline-none cursor-not-allowed"
+                      className="w-full bg-emerald-100 border border-emerald-300 text-emerald-900 font-normal font-mono rounded-xl px-3 py-2 text-sm outline-none cursor-not-allowed"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Balance to Pay (₹)</label>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Balance to Pay (₹)</label>
                     <input
                       type="number"
                       step="0.01"
                       value={productDetailForm.balance_amount}
                       readOnly
-                      className="w-full bg-rose-50 border border-rose-200 text-rose-800 font-black font-mono rounded-xl px-3 py-2 text-sm outline-none cursor-not-allowed"
+                      className="w-full bg-rose-50 border border-rose-200 text-rose-800 font-normal font-mono rounded-xl px-3 py-2 text-sm outline-none cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -2772,14 +2827,14 @@ export default function ProductList() {
                   setShowProductModal(false);
                   setEditingProductId(null);
                 }}
-                className="px-5 py-2.5 rounded-xl text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold transition-all shadow-xs cursor-pointer"
+                className="px-5 py-2.5 rounded-xl text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold transition-all shadow-xs cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => openProductModal(productDetailForm.supplier_id)}
-                className="px-5 py-2.5 rounded-xl text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold transition-all shadow-xs cursor-pointer"
+                className="px-5 py-2.5 rounded-xl text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold transition-all shadow-xs cursor-pointer"
               >
                 Reset
               </button>
@@ -2787,7 +2842,7 @@ export default function ProductList() {
                 type="submit"
                 form="product-detail-modal-form"
                 disabled={isSavingProduct || loading}
-                className="px-6 py-2.5 rounded-xl text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+                className="px-6 py-2.5 rounded-xl text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-xs font-semibold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
               >
                 {isSavingProduct ? (
                   <>
@@ -2815,7 +2870,7 @@ export default function ProductList() {
             <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl relative animate-in fade-in zoom-in-95 mx-auto border border-slate-200 overflow-hidden">
               {/* Modal Header */}
               <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
-                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
                   {fullSupplierForm.id ? (
                     <>
                       <i className="fas fa-edit text-amber-500"></i> Edit Supplier
@@ -2838,12 +2893,12 @@ export default function ProductList() {
               {/* Form Content */}
               <form onSubmit={handleFullSupplierSubmit} className="p-6 space-y-6">
                 <div className="bg-slate-50 p-5 rounded-xl border border-slate-200/80">
-                  <h4 className="text-sm font-bold text-slate-800 border-b border-slate-200 pb-2 mb-4 flex items-center">
+                  <h4 className="text-sm font-semibold text-slate-800 border-b border-slate-200 pb-2 mb-4 flex items-center">
                     <i className="fas fa-user-tag text-indigo-500 mr-2"></i>Supplier Information
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
                         Supplier Name <span className="text-rose-500">*</span>
                       </label>
                       <input
@@ -2852,12 +2907,12 @@ export default function ProductList() {
                         value={fullSupplierForm.supplier_name}
                         onChange={(e) => setFullSupplierForm({ ...fullSupplierForm, supplier_name: e.target.value })}
                         placeholder="Enter supplier name"
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium text-slate-900"
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-normal text-slate-900"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
                         Mobile Number
                       </label>
                       <input
@@ -2865,12 +2920,12 @@ export default function ProductList() {
                         value={fullSupplierForm.mobile_number}
                         onChange={(e) => setFullSupplierForm({ ...fullSupplierForm, mobile_number: e.target.value })}
                         placeholder="Enter mobile number (Optional)"
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-mono font-medium text-slate-900"
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-mono font-normal text-slate-900"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Contact Person</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Contact Person</label>
                       <input
                         type="text"
                         value={fullSupplierForm.contact_person || ''}
@@ -2881,7 +2936,7 @@ export default function ProductList() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Email Address</label>
                       <input
                         type="email"
                         value={fullSupplierForm.email}
@@ -2892,7 +2947,7 @@ export default function ProductList() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">City</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">City</label>
                       <input
                         type="text"
                         value={fullSupplierForm.city}
@@ -2903,7 +2958,7 @@ export default function ProductList() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">State</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">State</label>
                       <input
                         type="text"
                         value={fullSupplierForm.state}
@@ -2914,7 +2969,7 @@ export default function ProductList() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">GST Number</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">GST Number</label>
                       <input
                         type="text"
                         value={fullSupplierForm.gst_number}
@@ -2925,11 +2980,11 @@ export default function ProductList() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Supplier Status</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Supplier Status</label>
                       <select
                         value={fullSupplierForm.status}
                         onChange={(e) => setFullSupplierForm({ ...fullSupplierForm, status: e.target.value })}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-slate-900 font-semibold"
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-slate-900 font-normal"
                       >
                         <option value="Active">Active</option>
                         <option value="Inactive">Inactive</option>
@@ -2937,7 +2992,7 @@ export default function ProductList() {
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Address</label>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Address</label>
                       <input
                         type="text"
                         value={fullSupplierForm.address}
@@ -2954,14 +3009,14 @@ export default function ProductList() {
                   <button
                     type="button"
                     onClick={() => setShowSupplierModal(false)}
-                    className="px-5 py-2.5 rounded-xl text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 hover:text-slate-900 text-sm font-bold transition-all shadow-xs cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 hover:text-slate-900 text-sm font-semibold transition-all shadow-xs cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSavingSupplier}
-                    className="px-5 py-2.5 rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-sm font-semibold shadow-md hover:shadow-lg transition-all flex items-center gap-2 transform hover:-translate-y-0.5 cursor-pointer"
                   >
                     {isSavingSupplier ? (
                       <>
@@ -2989,7 +3044,7 @@ export default function ProductList() {
         <div className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl relative animate-in fade-in zoom-in-95 border border-slate-200 overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-indigo-50/50">
-              <h3 className="text-sm font-extrabold text-indigo-950 flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-indigo-950 flex items-center gap-2">
                 <i className="fas fa-truck text-indigo-600"></i> Quick Register Supplier
               </h3>
               <button
@@ -3003,7 +3058,7 @@ export default function ProductList() {
 
             <form onSubmit={handleQuickSupplierSubmit} className="p-5 space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-medium text-slate-700 mb-1">
                   Supplier / Artisan Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -3012,12 +3067,12 @@ export default function ProductList() {
                   value={quickSupplierForm.name}
                   onChange={(e) => setQuickSupplierForm({ ...quickSupplierForm, name: e.target.value })}
                   placeholder="Enter supplier name"
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-normal"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-medium text-slate-700 mb-1">
                   Mobile Number (Optional)
                 </label>
                 <input
@@ -3025,23 +3080,23 @@ export default function ProductList() {
                   value={quickSupplierForm.mobile}
                   onChange={(e) => setQuickSupplierForm({ ...quickSupplierForm, mobile: e.target.value })}
                   placeholder="e.g. 9876543210 (Optional)"
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono font-normal"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">City / Town (Optional)</label>
+                  <label className="block font-medium text-slate-700 mb-1">City / Town (Optional)</label>
                   <input
                     type="text"
                     value={quickSupplierForm.city}
                     onChange={(e) => setQuickSupplierForm({ ...quickSupplierForm, city: e.target.value })}
                     placeholder="Enter city (Optional)"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 font-medium"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 font-normal"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">GST Number (Optional)</label>
+                  <label className="block font-medium text-slate-700 mb-1">GST Number (Optional)</label>
                   <input
                     type="text"
                     value={quickSupplierForm.gst_number}
@@ -3056,14 +3111,14 @@ export default function ProductList() {
                 <button
                   type="button"
                   onClick={() => setShowQuickSupplierModal(false)}
-                  className="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+                  className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingQuickSupplier}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
                   {isSavingQuickSupplier ? (
                     <>
@@ -3091,7 +3146,7 @@ export default function ProductList() {
           <div className="min-h-full w-full flex items-center justify-center p-4 sm:p-6 py-10">
             <div className="bg-white rounded-2xl w-full max-w-3xl shadow-2xl relative animate-in fade-in zoom-in-95 mx-auto">
               <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
-                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
                   <i className="fas fa-eye text-indigo-600"></i> View Supplier Details
                 </h3>
                 <button
@@ -3107,16 +3162,16 @@ export default function ProductList() {
                 {/* Supplier Profile Info Header */}
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
                   <div>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                       {selectedSupplierForView.supplier_code || 'SUP-001'}
                     </span>
-                    <h2 className="text-lg font-extrabold text-slate-900 mt-1">{selectedSupplierForView.name}</h2>
+                    <h2 className="text-lg font-semibold text-slate-900 mt-1">{selectedSupplierForView.name}</h2>
                     <p className="text-xs text-slate-500 font-medium">
                       {selectedSupplierForView.city || 'Tamil Nadu'}, {selectedSupplierForView.state || 'Tamil Nadu'}
                     </p>
                   </div>
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border ${
                       (selectedSupplierForView.status || 'active').toLowerCase() === 'active'
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -3129,19 +3184,19 @@ export default function ProductList() {
                 {/* Details Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                   <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Mobile Number</span>
+                    <span className="text-[10px] uppercase font-semibold text-slate-400 block">Mobile Number</span>
                     <strong className="font-mono text-slate-800 text-sm">{selectedSupplierForView.mobile || '—'}</strong>
                   </div>
                   <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Email Address</span>
+                    <span className="text-[10px] uppercase font-semibold text-slate-400 block">Email Address</span>
                     <strong className="text-slate-800 text-sm truncate block">{selectedSupplierForView.email || '—'}</strong>
                   </div>
                   <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">GST Number</span>
+                    <span className="text-[10px] uppercase font-semibold text-slate-400 block">GST Number</span>
                     <strong className="font-mono text-slate-800 text-sm">{selectedSupplierForView.gstin || selectedSupplierForView.gst_number || 'Unregistered'}</strong>
                   </div>
                   <div className="sm:col-span-2 md:col-span-3 bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Workshop / Business Address</span>
+                    <span className="text-[10px] uppercase font-semibold text-slate-400 block">Workshop / Business Address</span>
                     <strong className="text-slate-800 text-xs block mt-0.5">{selectedSupplierForView.address || '—'}</strong>
                   </div>
                 </div>
@@ -3149,20 +3204,20 @@ export default function ProductList() {
                 {/* Financial KPI Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
-                    <span className="text-[10px] uppercase font-bold text-indigo-700 block">Total Purchased</span>
-                    <span className="text-base font-black text-indigo-950 font-mono">
+                    <span className="text-[10px] uppercase font-semibold text-indigo-700 block">Total Purchased</span>
+                    <span className="text-base font-semibold text-indigo-950 font-mono">
                       ₹{parseFloat(selectedSupplierForView.total_purchased || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-                    <span className="text-[10px] uppercase font-bold text-emerald-700 block">Total Paid</span>
-                    <span className="text-base font-black text-emerald-950 font-mono">
+                    <span className="text-[10px] uppercase font-semibold text-emerald-700 block">Total Paid</span>
+                    <span className="text-base font-semibold text-emerald-950 font-mono">
                       ₹{parseFloat(selectedSupplierForView.total_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">
-                    <span className="text-[10px] uppercase font-bold text-rose-700 block">Outstanding Payable</span>
-                    <span className="text-base font-black text-rose-950 font-mono">
+                    <span className="text-[10px] uppercase font-semibold text-rose-700 block">Outstanding Payable</span>
+                    <span className="text-base font-semibold text-rose-950 font-mono">
                       ₹{parseFloat(selectedSupplierForView.outstanding_balance || selectedSupplierForView.balance_due || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -3170,7 +3225,7 @@ export default function ProductList() {
 
                 {/* Products Associated */}
                 <div>
-                  <h4 className="text-xs font-bold uppercase text-slate-700 mb-2 flex items-center justify-between">
+                  <h4 className="text-xs font-semibold uppercase text-slate-700 mb-2 flex items-center justify-between">
                     <span>Products Supplied</span>
                     <button
                       type="button"
@@ -3178,7 +3233,7 @@ export default function ProductList() {
                         setShowViewSupplierModal(false);
                         openSupplierSheet(selectedSupplierForView);
                       }}
-                      className="text-indigo-600 hover:text-indigo-800 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                      className="text-indigo-600 hover:text-indigo-800 font-semibold text-xs flex items-center gap-1 cursor-pointer"
                     >
                       <i className="fas fa-table text-[10px]"></i> Open Detailed Sheet
                     </button>
@@ -3186,7 +3241,7 @@ export default function ProductList() {
 
                   <div className="overflow-x-auto rounded-xl border border-slate-200 max-h-56 overflow-y-auto">
                     <table className="w-full text-left text-xs text-slate-600">
-                      <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200 sticky top-0">
+                      <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200 sticky top-0">
                         <tr>
                           <th className="py-2 px-3">Product Name</th>
                           <th className="py-2 px-3">Stock</th>
@@ -3204,7 +3259,7 @@ export default function ProductList() {
                               <td className="py-2 px-3 font-semibold text-slate-900">{p.name}</td>
                               <td className="py-2 px-3 font-mono">{p.current_stock || 0}</td>
                               <td className="py-2 px-3 font-mono">₹{p.piece_rate || p.purchase_price || 0}</td>
-                              <td className="py-2 px-3 font-mono font-bold text-emerald-700">₹{p.selling_price || 0}</td>
+                              <td className="py-2 px-3 font-mono font-semibold text-emerald-700">₹{p.selling_price || 0}</td>
                             </tr>
                           ))}
                         {products.filter(
@@ -3226,7 +3281,7 @@ export default function ProductList() {
                 <button
                   type="button"
                   onClick={() => setShowViewSupplierModal(false)}
-                  className="px-5 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300 transition-colors cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-300 transition-colors cursor-pointer"
                 >
                   Close
                 </button>
@@ -3318,8 +3373,8 @@ export default function ProductList() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-base font-extrabold text-slate-900 truncate max-w-xs">{selectedSupplierForSheet.name}</h3>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                      <h3 className="text-base font-semibold text-slate-900 truncate max-w-xs">{selectedSupplierForSheet.name}</h3>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
                         {selectedSupplierForSheet.supplier_code || 'SUP-001'}
                       </span>
                     </div>
@@ -3334,29 +3389,29 @@ export default function ProductList() {
                   <div className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center gap-2 shadow-2xs">
                     <i className="fas fa-cubes text-indigo-600 text-xs"></i>
                     <div>
-                      <span className="text-[9px] text-slate-400 font-bold uppercase block leading-none">Products</span>
-                      <span className="text-xs font-black text-indigo-900 font-mono leading-none">{suppProds.length}</span>
+                      <span className="text-[10px] text-slate-400 font-semibold uppercase block leading-none">Products</span>
+                      <span className="text-xs font-semibold text-indigo-900 font-mono leading-none">{suppProds.length}</span>
                     </div>
                   </div>
                   <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center gap-2 shadow-2xs">
                     <i className="fas fa-shopping-bag text-emerald-600 text-xs"></i>
                     <div>
-                      <span className="text-[9px] text-slate-400 font-bold uppercase block leading-none">Sold</span>
-                      <span className="text-xs font-black text-emerald-900 font-mono leading-none">{totalItemsSold} Units</span>
+                      <span className="text-[10px] text-slate-400 font-semibold uppercase block leading-none">Sold</span>
+                      <span className="text-xs font-semibold text-emerald-900 font-mono leading-none">{totalItemsSold} Units</span>
                     </div>
                   </div>
                   <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-100 flex items-center gap-2 shadow-2xs">
                     <i className="fas fa-layer-group text-amber-600 text-xs"></i>
                     <div>
-                      <span className="text-[9px] text-slate-400 font-bold uppercase block leading-none">In Stock</span>
-                      <span className="text-xs font-black text-amber-900 font-mono leading-none">{totalStockRemaining} Units</span>
+                      <span className="text-[10px] text-slate-400 font-semibold uppercase block leading-none">In Stock</span>
+                      <span className="text-xs font-semibold text-amber-900 font-mono leading-none">{totalStockRemaining} Units</span>
                     </div>
                   </div>
                   <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center gap-2 shadow-2xs">
                     <i className="fas fa-coins text-amber-600 text-xs"></i>
                     <div>
-                      <span className="text-[9px] text-amber-700/80 font-bold uppercase block leading-none">Total Investment</span>
-                      <span className="text-xs font-black text-amber-950 font-mono leading-none">
+                      <span className="text-[10px] text-amber-700/80 font-semibold uppercase block leading-none">Total Investment</span>
+                      <span className="text-xs font-semibold text-amber-950 font-mono leading-none">
                         ₹{totalInvestedInvert.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
@@ -3364,8 +3419,8 @@ export default function ProductList() {
                   <div className="px-3 py-1.5 rounded-xl bg-purple-50 border border-purple-100 flex items-center gap-2 shadow-2xs">
                     <i className="fas fa-receipt text-purple-600 text-xs"></i>
                     <div>
-                      <span className="text-[9px] text-slate-400 font-bold uppercase block leading-none">Sales Revenue</span>
-                      <span className="text-xs font-black text-purple-900 font-mono leading-none">
+                      <span className="text-[10px] text-slate-400 font-semibold uppercase block leading-none">Sales Revenue</span>
+                      <span className="text-xs font-semibold text-purple-900 font-mono leading-none">
                         ₹{totalSalesRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
@@ -3377,7 +3432,7 @@ export default function ProductList() {
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
                   >
                     <i className="fas fa-print"></i> Print Sheet
                   </button>
@@ -3401,13 +3456,13 @@ export default function ProductList() {
                       value={sheetSearch}
                       onChange={(e) => setSheetSearch(e.target.value)}
                       placeholder="Search product name, SKU..."
-                      className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 font-medium"
+                      className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 font-normal"
                     />
                   </div>
                   <select
                     value={sheetStatusFilter}
                     onChange={(e) => setSheetStatusFilter(e.target.value)}
-                    className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 font-medium"
+                    className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 font-normal"
                   >
                     <option value="">All Product Statuses</option>
                     <option value="in_stock">In Stock</option>
@@ -3415,7 +3470,7 @@ export default function ProductList() {
                     <option value="sold_out">Sold Out</option>
                   </select>
                 </div>
-                <div className="text-xs font-bold text-slate-500">
+                <div className="text-xs font-semibold text-slate-500">
                   Showing {filteredProds.length} of {suppProds.length} Products
                 </div>
               </div>
@@ -3423,7 +3478,7 @@ export default function ProductList() {
               {/* Printable & Draggable Table Area */}
               <div className="flex-1 overflow-x-auto overflow-y-auto p-4 bg-slate-50/20">
                 <table className="w-full text-left text-xs text-slate-600 border-collapse">
-                  <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-black border-b border-slate-200 tracking-wider sticky top-0 z-10 shadow-2xs">
+                  <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wider sticky top-0 z-10 shadow-2xs">
                     <tr>
                       <th className="py-3 px-3 text-center">#</th>
                       <th className="py-3 px-4 min-w-[200px]">Product & SKU</th>
@@ -3446,7 +3501,7 @@ export default function ProductList() {
                       <tr>
                         <td colSpan="12" className="py-12 text-center text-slate-400">
                           <i className="fas fa-boxes text-3xl mb-3 block text-slate-300"></i>
-                          <p className="font-bold text-slate-600 text-sm">No products found</p>
+                          <p className="font-medium text-slate-600 text-sm">No products found</p>
                           <p className="text-xs mt-1 text-slate-400">No products match your filter criteria or none added yet.</p>
                         </td>
                       </tr>
@@ -3463,52 +3518,52 @@ export default function ProductList() {
 
                         return (
                           <tr key={p._id || p.id} className="hover:bg-indigo-50/40 transition-colors text-xs border-b border-slate-100">
-                            <td className="py-3 px-3 text-slate-400 font-mono text-center font-bold">{index + 1}</td>
+                            <td className="py-3 px-3 text-slate-400 font-mono text-center font-semibold">{index + 1}</td>
                             <td className="py-3 px-4 font-semibold text-slate-800">
-                              <div className="font-bold text-slate-900 leading-snug">{p.name}</div>
+                              <div className="font-semibold text-slate-900 leading-snug">{p.name}</div>
                               <div className="text-[10px] text-slate-500 font-mono">
                                 <span className="text-slate-400">SKU:</span> {p.sku || p.code || 'N/A'}
                               </div>
                             </td>
                             <td className="py-3 px-3 text-center whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                                 <i className="fas fa-barcode text-slate-400"></i> {p.barcode || '—'}
                               </span>
                             </td>
                             <td className="py-3 px-3">
-                              <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                              <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                                 {p.category_name || 'General'}
                               </span>
                               {p.subcategory_name && (
-                                <div className="text-[9px] text-slate-400 font-medium mt-0.5">{p.subcategory_name}</div>
+                                <div className="text-[10px] text-slate-400 font-medium mt-0.5">{p.subcategory_name}</div>
                               )}
                             </td>
-                            <td className="py-3 px-3 font-mono font-bold text-slate-800 text-right whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono font-semibold text-slate-800 text-right whitespace-nowrap">
                               ₹{pieceRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3 px-2 font-mono text-center font-bold text-indigo-700 bg-indigo-50/50 whitespace-nowrap">
+                            <td className="py-3 px-2 font-mono text-center font-semibold text-indigo-700 bg-indigo-50/50 whitespace-nowrap">
                               {margin}%
                             </td>
-                            <td className="py-3 px-3 font-mono font-bold text-emerald-700 text-right whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
                               ₹{sellingPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                             <td className="py-3 px-2 text-center whitespace-nowrap">
-                              <span className={`inline-block font-mono font-extrabold px-2.5 py-0.5 rounded-lg text-xs ${sold > 0 ? 'bg-emerald-100 text-emerald-800' : 'text-slate-400'}`}>
+                              <span className={`inline-block font-mono font-semibold px-2.5 py-0.5 rounded-lg text-xs ${sold > 0 ? 'bg-emerald-100 text-emerald-800' : 'text-slate-400'}`}>
                                 {sold}
                               </span>
                             </td>
                             <td className="py-3 px-2 text-center whitespace-nowrap">
-                              <span className={`inline-block font-mono font-extrabold px-2.5 py-0.5 rounded-lg text-xs ${stock > 0 ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800'}`}>
+                              <span className={`inline-block font-mono font-semibold px-2.5 py-0.5 rounded-lg text-xs ${stock > 0 ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800'}`}>
                                 {stock}
                               </span>
                             </td>
-                            <td className="py-3 px-3 font-mono font-black text-emerald-700 text-right whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
                               ₹{(sellingPrice * stock).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3 px-3 font-mono font-black text-amber-900 text-right whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono font-semibold text-amber-900 text-right whitespace-nowrap">
                               ₹{invert.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3 px-3 font-mono font-extrabold text-slate-900 text-right whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono font-semibold text-slate-900 text-right whitespace-nowrap">
                               ₹{productSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                           </tr>
@@ -3516,24 +3571,24 @@ export default function ProductList() {
                       })
                     )}
                   </tbody>
-                  <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-bold sticky bottom-0 z-10 shadow-xs h-12">
+                  <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-semibold sticky bottom-0 z-10 shadow-xs h-12">
                     <tr>
-                      <td colSpan="7" className="py-3 px-4 font-bold text-slate-700 uppercase tracking-wider text-right text-xs">
+                      <td colSpan="7" className="py-3 px-4 font-semibold text-slate-700 uppercase tracking-wider text-right text-xs">
                         Sheet Summary:
                       </td>
-                      <td className="py-3 px-2 text-center font-mono font-black text-emerald-800 text-xs bg-emerald-50 whitespace-nowrap">
+                      <td className="py-3 px-2 text-center font-mono font-semibold text-emerald-800 text-xs bg-emerald-50 whitespace-nowrap">
                         {filteredSoldUnits} Sold
                       </td>
-                      <td className="py-3 px-2 text-center font-mono font-black text-amber-900 text-xs bg-amber-50 whitespace-nowrap">
+                      <td className="py-3 px-2 text-center font-mono font-semibold text-amber-900 text-xs bg-amber-50 whitespace-nowrap">
                         {filteredStockUnits} In Stock
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-black text-emerald-800 text-xs bg-emerald-50 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono font-semibold text-emerald-800 text-xs bg-emerald-50 whitespace-nowrap">
                         ₹{filteredStockTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-black text-amber-900 text-xs bg-amber-50 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono font-semibold text-amber-900 text-xs bg-amber-50 whitespace-nowrap">
                         ₹{filteredInvert.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-black text-indigo-900 text-xs bg-indigo-50 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono font-semibold text-indigo-900 text-xs bg-indigo-50 whitespace-nowrap">
                         ₹{filteredRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                     </tr>
@@ -3551,7 +3606,7 @@ export default function ProductList() {
                   <button
                     type="button"
                     onClick={() => setShowSupplierSheetModal(false)}
-                    className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
                   >
                     Close
                   </button>
@@ -3561,7 +3616,7 @@ export default function ProductList() {
                       setShowSupplierSheetModal(false);
                       openProductModal(selectedSupplierForSheet._id || selectedSupplierForSheet.legacyId);
                     }}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <i className="fas fa-plus"></i> Add Product For This Supplier
                   </button>
@@ -3578,7 +3633,7 @@ export default function ProductList() {
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden p-6 relative">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                 <i className="fas fa-folder-plus text-amber-600"></i>
                 Add Product Category
               </h3>
@@ -3592,7 +3647,7 @@ export default function ProductList() {
             </div>
             <form onSubmit={submitQuickCategory} className="space-y-4 text-xs">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
                   Category Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -3606,7 +3661,7 @@ export default function ProductList() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
                 <select
                   value={quickCatStatus}
                   onChange={(e) => setQuickCatStatus(e.target.value)}
@@ -3628,7 +3683,7 @@ export default function ProductList() {
                 <button
                   type="submit"
                   disabled={quickCatSubmitting}
-                  className="gold-btn px-5 py-2 rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+                  className="gold-btn px-5 py-2 rounded-xl text-xs font-semibold shadow-md cursor-pointer flex items-center gap-1.5"
                 >
                   {quickCatSubmitting && <i className="fas fa-spinner fa-spin text-xs"></i>}
                   <span>{quickCatSubmitting ? 'Saving...' : 'Save Category'}</span>
@@ -3646,7 +3701,7 @@ export default function ProductList() {
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden p-6 relative">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                 <i className="fas fa-folder-plus text-amber-600"></i>
                 Add Subcategory
               </h3>
@@ -3660,7 +3715,7 @@ export default function ProductList() {
             </div>
             <form onSubmit={submitQuickSubcategory} className="space-y-4 text-xs">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
                   Parent Category <span className="text-rose-500">*</span>
                 </label>
                 <select
@@ -3678,7 +3733,7 @@ export default function ProductList() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
                   Subcategory Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -3692,7 +3747,7 @@ export default function ProductList() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
                 <select
                   value={quickSubcatStatus}
                   onChange={(e) => setQuickSubcatStatus(e.target.value)}
@@ -3714,7 +3769,7 @@ export default function ProductList() {
                 <button
                   type="submit"
                   disabled={quickSubcatSubmitting}
-                  className="gold-btn px-5 py-2 rounded-xl text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
+                  className="gold-btn px-5 py-2 rounded-xl text-xs font-semibold shadow-md cursor-pointer flex items-center gap-1.5"
                 >
                   {quickSubcatSubmitting && <i className="fas fa-spinner fa-spin text-xs"></i>}
                   <span>{quickSubcatSubmitting ? 'Saving...' : 'Save Subcategory'}</span>

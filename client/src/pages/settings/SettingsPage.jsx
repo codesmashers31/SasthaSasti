@@ -71,7 +71,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Tab Buttons */}
-        <div className="flex gap-2 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+        <div className="flex gap-2 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
           <button
             onClick={() => setActiveTab('company')}
             className="px-4 py-2 rounded-lg transition bg-white text-slate-900 shadow-xs"
@@ -83,21 +83,21 @@ export default function SettingsPage() {
 
       {activeTab === 'company' ? (
         <form onSubmit={handleSaveSettings} className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 max-w-2xl space-y-4 text-xs">
-          <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-3">Company & GST Profile</h3>
+          <h3 className="font-semibold text-slate-800 text-sm border-b border-slate-100 pb-3">Company & GST Profile</h3>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Company / Enterprise Name</label>
+            <label className="font-medium text-slate-700 block mb-1">Company / Enterprise Name</label>
             <input
               type="text"
               value={settings.company_name}
               onChange={(e) => setSettings({ ...settings, company_name: e.target.value })}
-              className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+              className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-normal text-slate-800"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">GSTIN Number</label>
+              <label className="font-medium text-slate-700 block mb-1">GSTIN Number</label>
               <input
                 type="text"
                 value={settings.company_gstin}
@@ -106,7 +106,7 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Store Helpline Phone</label>
+              <label className="font-medium text-slate-700 block mb-1">Store Helpline Phone</label>
               <input
                 type="text"
                 value={settings.company_phone}
@@ -117,7 +117,7 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Store Address (Printed on Invoices)</label>
+            <label className="font-medium text-slate-700 block mb-1">Store Address (Printed on Invoices)</label>
             <textarea
               rows="2"
               value={settings.company_address}
@@ -126,15 +126,15 @@ export default function SettingsPage() {
             ></textarea>
           </div>
 
-          <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-3 pt-4">POS Billing Defaults</h3>
+          <h3 className="font-semibold text-slate-800 text-sm border-b border-slate-100 pb-3 pt-4">POS Billing Defaults</h3>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Default GST Rate (%)</label>
+              <label className="font-medium text-slate-700 block mb-1">Default GST Rate (%)</label>
               <select
                 value={settings.default_gst_percent}
                 onChange={(e) => setSettings({ ...settings, default_gst_percent: e.target.value })}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-normal"
               >
                 <option value="0">0%</option>
                 <option value="5">5%</option>
@@ -145,11 +145,11 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Receipt Printer Format</label>
+              <label className="font-medium text-slate-700 block mb-1">Receipt Printer Format</label>
               <select
                 value={settings.printer_type}
                 onChange={(e) => setSettings({ ...settings, printer_type: e.target.value })}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-normal"
               >
                 <option value="thermal_80mm">Thermal 80mm Standard (POS)</option>
                 <option value="thermal_58mm">Thermal 58mm Compact</option>
@@ -158,14 +158,14 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-3 pt-4 flex items-center gap-2">
+          <h3 className="font-semibold text-slate-800 text-sm border-b border-slate-100 pb-3 pt-4 flex items-center gap-2">
             <i className="fab fa-whatsapp text-emerald-600 text-base"></i>
             <span>Meta WhatsApp Cloud API (Direct Customer Messages)</span>
           </h3>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">WhatsApp Phone Number ID</label>
+              <label className="font-medium text-slate-700 block mb-1">WhatsApp Phone Number ID</label>
               <input
                 type="text"
                 value={settings.whatsapp_phone_number_id || ''}
@@ -175,7 +175,7 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700 block mb-1">Company UPI ID (for QR payment)</label>
+              <label className="font-medium text-slate-700 block mb-1">Company UPI ID (for QR payment)</label>
               <input
                 type="text"
                 value={settings.company_upi_id || ''}
@@ -187,7 +187,7 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Meta Permanent Access Token</label>
+            <label className="font-medium text-slate-700 block mb-1">Meta Permanent Access Token</label>
             <input
               type="password"
               value={settings.whatsapp_meta_token || ''}
@@ -203,7 +203,7 @@ export default function SettingsPage() {
           <div className="pt-4 flex justify-end">
             <button
               type="submit"
-              className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-6 py-2.5 rounded-xl font-bold shadow-md shadow-amber-600/20 transition"
+              className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-6 py-2.5 rounded-xl font-semibold shadow-md shadow-amber-600/20 transition"
             >
               <Save className="w-4 h-4" />
               <span>Save Configuration</span>
@@ -237,10 +237,10 @@ export default function SettingsPage() {
                 auditLogs.map((log) => (
                   <tr key={log._id} className="hover:bg-slate-50/80 transition">
                     <td className="py-3.5 px-4 text-slate-500">{new Date(log.created_at).toLocaleString()}</td>
-                    <td className="py-3.5 px-4 font-bold text-slate-800">{log.user_name || 'System'}</td>
-                    <td className="py-3.5 px-4 uppercase text-[10px] font-bold text-slate-600">{log.module}</td>
+                    <td className="py-3.5 px-4 font-semibold text-slate-800">{log.user_name || 'System'}</td>
+                    <td className="py-3.5 px-4 uppercase text-[10px] font-semibold text-slate-600">{log.module}</td>
                     <td className="py-3.5 px-4">
-                      <span className="capitalize px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                      <span className="capitalize px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
                         {log.action}
                       </span>
                     </td>

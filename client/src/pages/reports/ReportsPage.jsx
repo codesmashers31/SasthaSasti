@@ -186,12 +186,12 @@ export default function ReportsPage() {
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex gap-2 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+        <div className="flex gap-2 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
           <button
             onClick={() => setActiveTab('sales')}
             className={`px-4 py-2 rounded-lg transition cursor-pointer ${
               activeTab === 'sales'
-                ? 'bg-white text-slate-900 shadow-xs font-black'
+                ? 'bg-white text-slate-900 shadow-xs font-semibold'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -201,7 +201,7 @@ export default function ReportsPage() {
             onClick={() => setActiveTab('inventory')}
             className={`px-4 py-2 rounded-lg transition cursor-pointer ${
               activeTab === 'inventory'
-                ? 'bg-white text-slate-900 shadow-xs font-black'
+                ? 'bg-white text-slate-900 shadow-xs font-semibold'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -211,7 +211,7 @@ export default function ReportsPage() {
             onClick={() => setActiveTab('financial')}
             className={`px-4 py-2 rounded-lg transition cursor-pointer ${
               activeTab === 'financial'
-                ? 'bg-white text-slate-900 shadow-xs font-black'
+                ? 'bg-white text-slate-900 shadow-xs font-semibold'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -231,7 +231,7 @@ export default function ReportsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
               <p className="text-xs font-semibold text-slate-500 uppercase">Gross Sales Revenue</p>
-              <h3 className="text-2xl font-black text-slate-800 mt-1 font-mono">
+              <h3 className="text-2xl font-semibold text-slate-800 mt-1 font-mono">
                 ₹{Number(salesData?.summary?.totalRevenue || 0).toLocaleString('en-IN')}
               </h3>
               <p className="text-xs text-slate-400 mt-1">
@@ -241,7 +241,7 @@ export default function ReportsPage() {
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
               <p className="text-xs font-semibold text-slate-500 uppercase">Total GST Collected</p>
-              <h3 className="text-2xl font-black text-amber-700 mt-1 font-mono">
+              <h3 className="text-2xl font-semibold text-amber-700 mt-1 font-mono">
                 ₹{Number(salesData?.summary?.totalTax || 0).toLocaleString('en-IN')}
               </h3>
               <p className="text-xs text-slate-400 mt-1">Tax liability output</p>
@@ -249,7 +249,7 @@ export default function ReportsPage() {
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
               <p className="text-xs font-semibold text-slate-500 uppercase">Discounts Granted</p>
-              <h3 className="text-2xl font-black text-red-600 mt-1 font-mono">
+              <h3 className="text-2xl font-semibold text-red-600 mt-1 font-mono">
                 ₹{Number(salesData?.summary?.totalDiscount || 0).toLocaleString('en-IN')}
               </h3>
               <p className="text-xs text-slate-400 mt-1">Item & Bill discounts</p>
@@ -263,14 +263,14 @@ export default function ReportsPage() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                       PERFORMANCE
                     </span>
-                    <h3 className="font-bold text-slate-800 text-sm">
+                    <h3 className="font-semibold text-slate-800 text-sm">
                       Top God Statues by Revenue (₹)
                     </h3>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
                     Bestselling Idols
                   </span>
                 </div>
@@ -299,12 +299,12 @@ export default function ReportsPage() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                       SETTLEMENT
                     </span>
-                    <h3 className="font-bold text-slate-800 text-sm">Sales by Payment Mode</h3>
+                    <h3 className="font-semibold text-slate-800 text-sm">Sales by Payment Mode</h3>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
                     Live Split
                   </span>
                 </div>
@@ -326,7 +326,7 @@ export default function ReportsPage() {
 
           {/* Top Selling Statues List */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-            <h3 className="font-bold text-slate-800 text-sm mb-4">Top Selling God Statues Table</h3>
+            <h3 className="font-semibold text-slate-800 text-sm mb-4">Top Selling God Statues Table</h3>
             <div className="space-y-3">
               {(salesData?.topProducts || []).map((tp, idx) => (
                 <div
@@ -334,15 +334,15 @@ export default function ReportsPage() {
                   className="flex items-center justify-between text-xs p-3 bg-slate-50 rounded-xl"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="w-6 h-6 rounded-lg bg-amber-100 text-amber-800 font-bold flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-lg bg-amber-100 text-amber-800 font-semibold flex items-center justify-center">
                       #{idx + 1}
                     </span>
                     <div>
-                      <p className="font-bold text-slate-800">{tp.name}</p>
+                      <p className="font-medium text-slate-800">{tp.name}</p>
                       <p className="text-[11px] text-slate-400">{tp.quantity} units sold</p>
                     </div>
                   </div>
-                  <p className="font-black text-slate-900 font-mono">
+                  <p className="font-medium text-slate-900 font-mono">
                     ₹{Number(tp.revenue).toLocaleString('en-IN')}
                   </p>
                 </div>
@@ -358,7 +358,7 @@ export default function ReportsPage() {
               <p className="text-xs font-semibold text-slate-500 uppercase">
                 Cost Valuation (Purchase)
               </p>
-              <h3 className="text-2xl font-black text-slate-800 mt-1 font-mono">
+              <h3 className="text-2xl font-semibold text-slate-800 mt-1 font-mono">
                 ₹{costVal.toLocaleString('en-IN')}
               </h3>
             </div>
@@ -366,7 +366,7 @@ export default function ReportsPage() {
               <p className="text-xs font-semibold text-slate-500 uppercase">
                 Retail Valuation (Selling)
               </p>
-              <h3 className="text-2xl font-black text-emerald-600 mt-1 font-mono">
+              <h3 className="text-2xl font-semibold text-emerald-600 mt-1 font-mono">
                 ₹{retailVal.toLocaleString('en-IN')}
               </h3>
             </div>
@@ -374,7 +374,7 @@ export default function ReportsPage() {
               <p className="text-xs font-semibold text-slate-500 uppercase">
                 Potential Gross Margin
               </p>
-              <h3 className="text-2xl font-black text-amber-600 mt-1 font-mono">
+              <h3 className="text-2xl font-semibold text-amber-600 mt-1 font-mono">
                 ₹{profitVal.toLocaleString('en-IN')}
               </h3>
             </div>
@@ -387,14 +387,14 @@ export default function ReportsPage() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                       DISTRIBUTION
                     </span>
-                    <h3 className="font-bold text-slate-800 text-sm">
+                    <h3 className="font-semibold text-slate-800 text-sm">
                       Stock Composition by Material
                     </h3>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
                     Units Distribution
                   </span>
                 </div>
@@ -419,14 +419,14 @@ export default function ReportsPage() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                       VALUATION COMPARISON
                     </span>
-                    <h3 className="font-bold text-slate-800 text-sm">
+                    <h3 className="font-semibold text-slate-800 text-sm">
                       Cost vs Retail vs Potential Profit
                     </h3>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
                     Financial Value (₹)
                   </span>
                 </div>
@@ -453,12 +453,12 @@ export default function ReportsPage() {
 
           {/* Material Breakdown Grid */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
-            <h3 className="font-bold text-slate-800 text-sm mb-4">Stock Composition Cards</h3>
+            <h3 className="font-semibold text-slate-800 text-sm mb-4">Stock Composition Cards</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               {matEntries.map(([mat, count]) => (
                 <div key={mat} className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                  <p className="text-slate-500 font-semibold">{mat}</p>
-                  <h4 className="text-xl font-bold text-slate-800 mt-1">{count} Units</h4>
+                  <p className="text-slate-500 font-medium">{mat}</p>
+                  <h4 className="text-xl font-semibold text-slate-800 mt-1">{count} Units</h4>
                 </div>
               ))}
             </div>
@@ -473,14 +473,14 @@ export default function ReportsPage() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                       FINANCIAL METRICS
                     </span>
-                    <h3 className="font-bold text-slate-800 text-sm">
+                    <h3 className="font-semibold text-slate-800 text-sm">
                       Revenue vs COGS vs Expenses vs Net Profit
                     </h3>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
                     P&L Breakdown
                   </span>
                 </div>
@@ -509,12 +509,12 @@ export default function ReportsPage() {
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                       MARGIN HEALTH
                     </span>
-                    <h3 className="font-bold text-slate-800 text-sm">Net Profit Margin Ratio</h3>
+                    <h3 className="font-semibold text-slate-800 text-sm">Net Profit Margin Ratio</h3>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
                     {marginPct}% Net Margin
                   </span>
                 </div>
@@ -531,10 +531,10 @@ export default function ReportsPage() {
                     }}
                   />
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-8">
-                    <span className="text-3xl font-black text-emerald-700 font-mono">
+                    <span className="text-3xl font-bold text-emerald-700 font-mono">
                       {marginPct}%
                     </span>
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Net Return</span>
+                    <span className="text-[10px] uppercase font-semibold text-slate-400">Net Return</span>
                   </div>
                 </div>
               </div>
@@ -544,7 +544,7 @@ export default function ReportsPage() {
           {/* Statement of P&L Table */}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-8 max-w-2xl mx-auto space-y-6">
             <div className="text-center border-b border-slate-100 pb-5">
-              <h3 className="text-lg font-black text-slate-800">Statement of Profit & Loss</h3>
+              <h3 className="text-lg font-semibold text-slate-800">Statement of Profit & Loss</h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 Real-time accounting gross and net margin audit
               </p>
@@ -553,7 +553,7 @@ export default function ReportsPage() {
             <div className="space-y-4 text-xs">
               <div className="flex justify-between py-2 border-b border-slate-100 font-semibold text-slate-700">
                 <span>Gross Sales Revenue:</span>
-                <span className="font-bold text-slate-900 font-mono">
+                <span className="font-semibold text-slate-900 font-mono">
                   ₹{finRevenue.toLocaleString('en-IN')}
                 </span>
               </div>
@@ -563,7 +563,7 @@ export default function ReportsPage() {
                 <span className="font-mono">- ₹{finCogs.toLocaleString('en-IN')}</span>
               </div>
 
-              <div className="flex justify-between py-3 bg-amber-50 px-4 rounded-xl font-black text-sm text-amber-900">
+              <div className="flex justify-between py-3 bg-amber-50 px-4 rounded-xl font-semibold text-sm text-amber-900">
                 <span>Gross Profit:</span>
                 <span className="font-mono">
                   ₹{Number(financialData?.grossProfit || 0).toLocaleString('en-IN')}
@@ -575,7 +575,7 @@ export default function ReportsPage() {
                 <span className="font-mono">- ₹{finExpenses.toLocaleString('en-IN')}</span>
               </div>
 
-              <div className="flex justify-between py-4 bg-emerald-50 px-4 rounded-xl font-black text-base text-emerald-900 border border-emerald-200/70">
+              <div className="flex justify-between py-4 bg-emerald-50 px-4 rounded-xl font-semibold text-base text-emerald-900 border border-emerald-200/70">
                 <div>
                   <span>Net Business Profit:</span>
                   <p className="text-xs font-medium text-emerald-700 mt-0.5">

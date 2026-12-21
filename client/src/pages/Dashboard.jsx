@@ -265,14 +265,14 @@ export default function Dashboard() {
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              Welcome, {user?.name || 'Shree Mahadev (System Master)'}
+            <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
+              Welcome, {user?.name || 'System Administrator'}
             </h1>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#fef3c7] text-[#92400e] border border-amber-200/80 shadow-2xs">
-              {user?.role_name || user?.role_slug || 'Super Admin'}
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#fef3c7] text-[#92400e] border border-amber-200/80 shadow-2xs">
+              {user?.role_name || user?.role_slug || 'Admin'}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1.5 font-medium">
+          <p className="text-[13px] text-slate-500 mt-1 font-normal">
             Live business performance, inventory investment, margins, and sales metrics
           </p>
         </div>
@@ -280,7 +280,7 @@ export default function Dashboard() {
         <div className="shrink-0">
           <Link
             to="/pos"
-            className="bg-[#c26700] hover:bg-[#b05d00] text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
+            className="bg-[#c26700] hover:bg-[#b05d00] text-white px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
           >
             <i className="fas fa-cash-register"></i>
             <span>Open POS Terminal (F2)</span>
@@ -292,13 +292,13 @@ export default function Dashboard() {
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         {/* Left Filter Presets */}
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mr-1">
+          <span className="text-xs font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mr-1">
             <i className="fas fa-calendar-alt text-amber-600"></i> DATE FILTER:
           </span>
           <button
             type="button"
             onClick={() => handlePeriodChange('today')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               period === 'today'
                 ? 'bg-[#d97706] text-white shadow-xs'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -309,7 +309,7 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => handlePeriodChange('week')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               period === 'week'
                 ? 'bg-[#d97706] text-white shadow-xs'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -320,7 +320,7 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => handlePeriodChange('month')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               period === 'month'
                 ? 'bg-[#d97706] text-white shadow-xs'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -333,26 +333,26 @@ export default function Dashboard() {
         {/* Right Date Range Inputs & Filter Button */}
         <form onSubmit={applyCustomFilter} className="flex items-center gap-2 flex-wrap justify-end">
           <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs">
-            <span className="text-[10px] font-bold text-slate-500 uppercase">FROM:</span>
+            <span className="text-[10px] font-semibold text-slate-500 uppercase">FROM:</span>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="bg-transparent text-xs text-slate-800 font-mono font-bold outline-none cursor-pointer"
+              className="bg-transparent text-xs text-slate-800 font-mono font-normal outline-none cursor-pointer"
             />
           </div>
           <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs">
-            <span className="text-[10px] font-bold text-slate-500 uppercase">TO:</span>
+            <span className="text-[10px] font-semibold text-slate-500 uppercase">TO:</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="bg-transparent text-xs text-slate-800 font-mono font-bold outline-none cursor-pointer"
+              className="bg-transparent text-xs text-slate-800 font-mono font-normal outline-none cursor-pointer"
             />
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-xl bg-[#0f172a] hover:bg-slate-900 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#0f172a] hover:bg-slate-900 text-white text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
           >
             <i className="fas fa-filter text-[10px]"></i> Filter
           </button>
@@ -363,8 +363,8 @@ export default function Dashboard() {
       <div className="flex items-center gap-2 text-xs text-slate-600 px-1 font-medium">
         <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
         <span>
-          Active View: <strong className="text-slate-900 font-bold">{getActiveViewTitle()}</strong>{' '}
-          <span className="text-[#92400e] font-bold font-mono">({getActiveViewDateStr()})</span>
+          Active View: <strong className="text-slate-900 font-semibold">{getActiveViewTitle()}</strong>{' '}
+          <span className="text-[#92400e] font-semibold font-mono">({getActiveViewDateStr()})</span>
         </span>
       </div>
 
@@ -373,76 +373,76 @@ export default function Dashboard() {
         {/* Card 1: Today's Sales */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-amber-400 transition-all">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               TODAY'S SALES
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/60 flex items-center justify-center text-xs">
               <i className="fas fa-coins"></i>
             </div>
           </div>
-          <h3 className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+          <h3 className="text-2xl font-semibold text-slate-900 font-mono tracking-tight">
             ₹{stats.todaySales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </h3>
           <div className="flex items-center justify-between mt-3 text-xs text-slate-500 font-medium">
             <span>{stats.todayInvoicesCount} invoices</span>
-            <span className="text-amber-600 font-bold font-mono">Live Billed</span>
+            <span className="text-amber-600 font-semibold font-mono">Live Billed</span>
           </div>
         </div>
 
         {/* Card 2: This Month Sales */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-blue-400 transition-all">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               THIS MONTH SALES
             </span>
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60 flex items-center justify-center text-xs">
               <i className="fas fa-chart-line"></i>
             </div>
           </div>
-          <h3 className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+          <h3 className="text-2xl font-semibold text-slate-900 font-mono tracking-tight">
             ₹{stats.monthSales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </h3>
           <div className="flex items-center justify-between mt-3 text-xs text-slate-500 font-medium">
             <span>{stats.monthInvoicesCount} orders this month</span>
-            <span className="text-blue-600 font-bold">{stats.monthName || 'October 2026'}</span>
+            <span className="text-blue-600 font-semibold">{stats.monthName || 'October 2026'}</span>
           </div>
         </div>
 
         {/* Card 3: Overall Sales */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-indigo-400 transition-all">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               OVERALL SALES
             </span>
             <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200/60 flex items-center justify-center text-xs">
               <i className="fas fa-award"></i>
             </div>
           </div>
-          <h3 className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+          <h3 className="text-2xl font-semibold text-slate-900 font-mono tracking-tight">
             ₹{stats.totalSales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </h3>
           <div className="flex items-center justify-between mt-3 text-xs text-slate-500 font-medium">
             <span>{stats.totalInvoices} total sales bills</span>
-            <span className="text-indigo-600 font-bold">Lifetime Turnover</span>
+            <span className="text-indigo-600 font-semibold">Lifetime Turnover</span>
           </div>
         </div>
 
         {/* Card 4: Stock Valuation (Retail) */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-emerald-400 transition-all">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               STOCK VALUATION (RETAIL)
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/60 flex items-center justify-center text-xs">
               <i className="fas fa-gem"></i>
             </div>
           </div>
-          <h3 className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+          <h3 className="text-2xl font-semibold text-slate-900 font-mono tracking-tight">
             ₹{stats.stockValuationRetail.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </h3>
           <div className="flex items-center justify-between mt-3 text-xs text-slate-500 font-medium">
             <span>{stats.totalProducts} active items</span>
-            <span className="text-emerald-600 font-bold">{stats.totalStockUnits} in stock</span>
+            <span className="text-emerald-600 font-semibold">{stats.totalStockUnits} in stock</span>
           </div>
         </div>
       </div>
@@ -453,15 +453,15 @@ export default function Dashboard() {
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-600">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-600">
                 <i className="fas fa-seedling text-emerald-600"></i>
                 <span>PRODUCT SOURCING INVESTMENT</span>
               </div>
-              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-md">
+              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-md">
                 Original Buy Cost
               </span>
             </div>
-            <h3 className="text-2xl font-black text-emerald-700 font-mono tracking-tight my-2">
+            <h3 className="text-2xl font-semibold text-emerald-700 font-mono tracking-tight my-2">
               ₹{stats.productSourcingInvestment.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
@@ -477,7 +477,7 @@ export default function Dashboard() {
         >
           <div>
             <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 group-hover:text-blue-700 transition-colors">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700 group-hover:text-blue-700 transition-colors">
                 <i className="fas fa-bullseye text-blue-600"></i>
                 <span>EXPECTED INVENTORY PROFIT</span>
               </div>
@@ -487,17 +487,17 @@ export default function Dashboard() {
                   e.stopPropagation();
                   openTargetModal();
                 }}
-                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer transition-all"
+                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer transition-all"
               >
                 <i className="fas fa-edit text-[10px]"></i> Edit Target
               </button>
             </div>
 
             <div className="flex items-baseline gap-2 mb-2">
-              <h3 className="text-2xl font-black text-blue-600 font-mono tracking-tight">
+              <h3 className="text-2xl font-semibold text-blue-600 font-mono tracking-tight">
                 ₹{stats.expectedProfit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </h3>
-              <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold px-2 py-0.5 rounded-md">
+              <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-semibold px-2 py-0.5 rounded-md">
                 {stats.achievedPercent}% Achieved
               </span>
             </div>
@@ -519,7 +519,7 @@ export default function Dashboard() {
 
             <div className="flex items-center justify-between text-xs text-slate-500 font-medium mb-3">
               <span>Remaining to Goal:</span>
-              <span className="text-amber-600 font-bold font-mono">
+              <span className="text-amber-600 font-semibold font-mono">
                 ₹{stats.remainingToGoal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
@@ -538,7 +538,7 @@ export default function Dashboard() {
                 e.stopPropagation();
                 openTargetModal();
               }}
-              className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer"
+              className="text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 cursor-pointer"
             >
               <i className="fas fa-cog text-[10px]"></i> Adjust
             </button>
@@ -549,23 +549,23 @@ export default function Dashboard() {
         <div className="lg:col-span-3 bg-white border border-slate-200 hover:border-blue-300 rounded-2xl p-5 shadow-sm flex flex-col justify-between transition-all">
           <div>
             <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 <i className="fas fa-globe text-blue-500"></i>
                 <span>ONLINE MONTHLY SALES</span>
               </div>
-              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2 py-0.5 rounded-md">
+              <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold px-2 py-0.5 rounded-md">
                 {stats.onlineMonthPercent || stats.onlinePercent || 0}% Online
               </span>
             </div>
 
-            <h3 className="text-2xl font-black text-blue-600 font-mono tracking-tight my-1.5">
+            <h3 className="text-2xl font-semibold text-blue-600 font-mono tracking-tight my-1.5">
               ₹{(stats.onlineMonthSales !== undefined ? stats.onlineMonthSales : stats.onlineSales).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </h3>
 
             <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
               <span>{stats.onlineMonthOrdersCount !== undefined ? stats.onlineMonthOrdersCount : stats.onlineOrdersCount} online orders</span>
               <span className="text-slate-300">•</span>
-              <span className="text-blue-600 font-bold">{stats.monthName || 'This Month'}</span>
+              <span className="text-blue-600 font-semibold">{stats.monthName || 'This Month'}</span>
             </div>
           </div>
 
@@ -574,7 +574,7 @@ export default function Dashboard() {
               <i className="fas fa-history text-slate-400"></i>
               <span>Total Lifetime:</span>
             </span>
-            <span className="font-bold text-slate-700 font-mono text-[11px]">
+            <span className="font-semibold text-slate-700 font-mono text-[11px]">
               ₹{stats.onlineSales.toLocaleString('en-IN', { minimumFractionDigits: 2 })} ({stats.onlineOrdersCount})
             </span>
           </div>
@@ -588,12 +588,12 @@ export default function Dashboard() {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <div>
-            <h3 className="font-extrabold text-sm text-slate-900">Recent Customer Invoices</h3>
+            <h3 className="font-semibold text-sm text-slate-900">Recent Customer Invoices</h3>
             <p className="text-xs text-slate-400">Live POS checkout stream</p>
           </div>
           <Link
             to="/customer-invoices"
-            className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
+            className="text-xs font-semibold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
           >
             <span>View All</span>
             <i className="fas fa-arrow-right text-[10px]"></i>
@@ -602,14 +602,14 @@ export default function Dashboard() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
               <tr>
-                <th className="py-3 px-4 font-bold text-slate-700">Invoice No</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Customer</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Sales Channel</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Grand Total</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Payment</th>
-                <th className="py-3 px-4 font-bold text-slate-700 text-right">View</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Invoice No</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Customer</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Sales Channel</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Grand Total</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Payment</th>
+                <th className="py-3 px-4 font-semibold text-slate-700 text-right">View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -622,14 +622,14 @@ export default function Dashboard() {
               ) : (
                 recentInvoices.slice(0, 6).map((inv) => (
                   <tr key={inv._id || inv.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-amber-800">
+                    <td className="py-3 px-4 font-mono font-semibold text-amber-800">
                       {inv.invoice_no}
                     </td>
-                    <td className="py-3 px-4 font-bold text-slate-900">
+                    <td className="py-3 px-4 font-semibold text-slate-900">
                       {inv.customer_name || 'Anonymous User'}
                     </td>
                     <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
                         inv.sales_mode === 'online'
                           ? 'bg-blue-50 text-blue-700 border border-blue-200'
                           : 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -637,11 +637,11 @@ export default function Dashboard() {
                         {inv.sales_mode || 'offline'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono font-black text-slate-900">
+                    <td className="py-3 px-4 font-mono font-semibold text-slate-900">
                       ₹{parseFloat(inv.grand_total || 0).toFixed(2)}
                     </td>
                     <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         {inv.payment_method || 'Cash'}
                       </span>
                     </td>
@@ -670,11 +670,11 @@ export default function Dashboard() {
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center font-bold text-sm">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center font-semibold text-sm">
                   <i className="fas fa-bullseye"></i>
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-slate-900">
+                  <h3 className="text-base font-semibold text-slate-900">
                     Set Target Goal & Profit Timeline
                   </h3>
                   <p className="text-xs text-slate-400">
@@ -695,14 +695,14 @@ export default function Dashboard() {
             <div className="space-y-4">
               {/* Quick Period Presets */}
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
+                <label className="block text-xs font-medium uppercase text-slate-500 mb-1.5">
                   Choose Period Preset:
                 </label>
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={() => handleModalPresetChange('today')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       modalPreset === 'today'
                         ? 'bg-blue-600 text-white shadow-xs'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -713,7 +713,7 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => handleModalPresetChange('month')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       modalPreset === 'month'
                         ? 'bg-blue-600 text-white shadow-xs'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -724,7 +724,7 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => handleModalPresetChange('year')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       modalPreset === 'year'
                         ? 'bg-blue-600 text-white shadow-xs'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -735,7 +735,7 @@ export default function Dashboard() {
                   <button
                     type="button"
                     onClick={() => setModalPreset('custom')}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       modalPreset === 'custom'
                         ? 'bg-blue-600 text-white shadow-xs'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -748,11 +748,11 @@ export default function Dashboard() {
 
               {/* Target Goal Input */}
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                <label className="block text-xs font-medium uppercase text-slate-500 mb-1">
                   Target Goal Amount (₹) <span className="text-rose-500">*</span>:
                 </label>
                 <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 font-bold font-mono">
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 font-semibold font-mono">
                     ₹
                   </span>
                   <input
@@ -766,7 +766,7 @@ export default function Dashboard() {
                       updateModalPreview(modalStart, modalEnd, val);
                     }}
                     placeholder="e.g. 50000"
-                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-xl pl-8 pr-3 py-2 text-sm font-mono font-bold text-slate-900 outline-none"
+                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-xl pl-8 pr-3 py-2 text-sm font-mono font-normal text-slate-900 outline-none"
                   />
                 </div>
               </div>
@@ -774,7 +774,7 @@ export default function Dashboard() {
               {/* Start Date & End Date Inputs */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium uppercase text-slate-500 mb-1">
                     Start Date:
                   </label>
                   <input
@@ -786,11 +786,11 @@ export default function Dashboard() {
                       setModalPreset('custom');
                       updateModalPreview(val, modalEnd, modalGoal);
                     }}
-                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-500 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-800 outline-none cursor-pointer"
+                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-500 rounded-xl px-3 py-2 text-xs font-mono font-normal text-slate-800 outline-none cursor-pointer"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                  <label className="block text-[11px] font-medium uppercase text-slate-500 mb-1">
                     End Date:
                   </label>
                   <input
@@ -802,14 +802,14 @@ export default function Dashboard() {
                       setModalPreset('custom');
                       updateModalPreview(modalStart, val, modalGoal);
                     }}
-                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-500 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-800 outline-none cursor-pointer"
+                    className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-500 rounded-xl px-3 py-2 text-xs font-mono font-normal text-slate-800 outline-none cursor-pointer"
                   />
                 </div>
               </div>
 
               {/* Real-Time Live Calculation Preview Box */}
               <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between text-xs font-bold text-blue-950">
+                <div className="flex items-center justify-between text-xs font-semibold text-blue-950">
                   <span className="flex items-center gap-1.5">
                     <i className="fas fa-chart-pie text-blue-600"></i>
                     <span>Live Period Calculation:</span>
@@ -823,7 +823,7 @@ export default function Dashboard() {
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="bg-white p-2.5 rounded-xl border border-blue-100 shadow-2xs">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                    <span className="text-[10px] text-slate-400 font-semibold uppercase block">
                       Billed Sales in Range
                     </span>
                     <strong className="text-slate-900 font-mono text-sm block mt-0.5">
@@ -835,13 +835,13 @@ export default function Dashboard() {
                   </div>
 
                   <div className="bg-white p-2.5 rounded-xl border border-blue-100 shadow-2xs">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                    <span className="text-[10px] text-slate-400 font-semibold uppercase block">
                       Achievement Progress
                     </span>
                     <strong className="text-blue-600 font-mono text-sm block mt-0.5">
                       {previewStats.achievedPercent}%
                     </strong>
-                    <span className="text-[10px] text-amber-600 font-bold font-mono">
+                    <span className="text-[10px] text-amber-600 font-semibold font-mono">
                       Rem: ₹{previewStats.remaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -861,14 +861,14 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setIsTargetModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveTarget}
-                  className="px-5 py-2 rounded-xl bg-[#c26700] hover:bg-[#b05d00] text-white font-bold text-xs transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-[#c26700] hover:bg-[#b05d00] text-white font-semibold text-xs transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <i className="fas fa-check"></i>
                   <span>Apply & Update Target</span>

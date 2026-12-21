@@ -7,6 +7,7 @@ export default function Navbar({ onToggleMobileMenu }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [companyName, setCompanyName] = useState('Sastha Sasti Enterprises');
+  const isBillingUser = user?.role_slug === 'billing-staff' || user?.username === 'billing';
 
   const loadSettings = () => {
     api.get('/settings')
@@ -52,9 +53,9 @@ export default function Navbar({ onToggleMobileMenu }) {
         >
           <i className="fas fa-bars text-sm"></i>
         </button>
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
           <i className="fas fa-store text-amber-600 text-sm"></i>
-          <span className="text-slate-900 font-bold truncate max-w-[280px] sm:max-w-none text-sm">{companyName}</span>
+          <span className="font-display text-slate-900 font-semibold truncate max-w-[280px] sm:max-w-none text-[15px] tracking-tight">{companyName}</span>
         </div>
       </div>
 
@@ -63,7 +64,7 @@ export default function Navbar({ onToggleMobileMenu }) {
         {/* Quick POS Trigger */}
         <Link
           to="/pos"
-          className="gold-btn text-white px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm hover:shadow-md transition-all"
+          className="gold-btn text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm hover:shadow-md transition-all"
         >
           <i className="fas fa-bolt"></i>
           <span className="hidden sm:inline">POS Terminal</span>
@@ -73,18 +74,20 @@ export default function Navbar({ onToggleMobileMenu }) {
         </Link>
 
         {/* Quick Stock Adjustment */}
-        <Link
-          to="/inventory"
-          className="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all"
-        >
-          <i className="fas fa-sliders-h text-amber-600"></i>
-          <span className="hidden sm:inline">Stock Entry</span>
-        </Link>
+        {!isBillingUser && (
+          <Link
+            to="/inventory"
+            className="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all"
+          >
+            <i className="fas fa-sliders-h text-amber-600"></i>
+            <span className="hidden sm:inline">Stock Entry</span>
+          </Link>
+        )}
 
         {/* User Role Tag */}
         <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span className="font-bold text-slate-800 truncate max-w-[150px]">
+          <span className="font-semibold text-slate-800 truncate max-w-[150px]">
             {user?.name || 'Administrator'}
           </span>
           <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200">

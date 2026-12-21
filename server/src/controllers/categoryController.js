@@ -4,7 +4,7 @@ import SubCategory from '../models/SubCategory.js';
 
 export const getCategories = async (req, res) => {
   try {
-    const categories = await Category.find({ status: 'active' }).sort({ name: 1 });
+    const categories = await Category.find({ status: 'active' }).sort({ name: 1 }).lean();
     res.json({ success: true, data: categories });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -74,7 +74,7 @@ export const getSubCategories = async (req, res) => {
       }
     }
 
-    const subcats = await SubCategory.find(filter).sort({ name: 1 });
+    const subcats = await SubCategory.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data: subcats });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

@@ -1,35 +1,127 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue, memo } from 'react';
 import api from '../../api/client';
+import { readSwrCache, writeSwrCache } from '../../utils/swrCache';
+
+const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd }) {
+  const totalStock = parseInt(product.current_stock) || 0;
+  const remainingStock = Math.max(0, totalStock - inCartQty);
+  const isOutOfStock = remainingStock <= 0;
+  const isYellowWarning = !isOutOfStock && remainingStock <= 2;
+  const codeDisplay = product.barcode || product.code || product.sku;
+
+  return (
+    <div
+      onClick={() => onAdd(product)}
+      className={`cv-card pos-product-card h-[144px] ${
+        isOutOfStock
+          ? inCartQty > 0
+            ? 'bg-amber-50/50 border border-amber-300 hover:border-amber-400 hover:shadow-md cursor-pointer'
+            : 'pos-card-out-of-stock cursor-not-allowed shadow-xs'
+          : isYellowWarning
+          ? 'yellow-blink-warning cursor-pointer shadow-xs'
+          : 'bg-white border border-slate-100 hover:border-amber-300 hover:shadow-md cursor-pointer'
+      } shadow-sm rounded-2xl p-3.5 flex flex-col group transition-all`}
+    >
+      <div>
+        <div className="flex items-center justify-between gap-1">
+          <span
+            className={`pos-code-badge text-[10px] font-semibold ${
+              isOutOfStock && inCartQty === 0
+                ? 'text-red-800 bg-red-100 border-red-300'
+                : inCartQty > 0
+                ? 'text-amber-900 bg-amber-100 border-amber-300'
+                : isYellowWarning
+                ? 'text-amber-900 bg-amber-100 border-amber-300'
+                : 'text-amber-700 bg-[#fff8ef] border-amber-200'
+            } px-2 py-0.5 rounded-md border whitespace-nowrap truncate inline-flex items-center gap-1`}
+            title={product.sku ? `SKU: ${product.sku}` : ''}
+          >
+            <i className="fas fa-barcode text-[10px] text-amber-600"></i>
+            <span>{codeDisplay}</span>
+          </span>
+
+          {inCartQty > 0 ? (
+            <span className="pos-stock-badge bg-amber-600 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full border border-amber-700 shadow-xs whitespace-nowrap shrink-0 flex items-center gap-1">
+              <i className="fas fa-shopping-cart text-[10px]"></i> {inCartQty} in Bill {remainingStock === 0 ? '(Max)' : `• ${remainingStock} left`}
+            </span>
+          ) : isOutOfStock ? (
+            <span className="pos-stock-badge bg-red-600 text-white text-[10px] font-semibold px-2.5 py-1 rounded-full border border-red-700 shadow-xs whitespace-nowrap shrink-0 flex items-center gap-1">
+              <i className="fas fa-ban text-[10px]"></i> Out of Stock
+            </span>
+          ) : isYellowWarning ? (
+            <span className="pos-stock-badge yellow-blink-badge text-[10px] font-semibold px-2.5 py-1 rounded-full border border-amber-600 shadow-xs whitespace-nowrap shrink-0 flex items-center gap-1">
+              <i className="fas fa-exclamation-triangle text-[10px]"></i> Only {remainingStock} left!
+            </span>
+          ) : (
+            <span className="pos-stock-badge bg-[#f0fdf4] text-emerald-600 text-[10px] font-semibold px-2.5 py-1 rounded-full border border-[#bbf7d0] whitespace-nowrap shrink-0">
+              {remainingStock} in stock
+            </span>
+          )}
+        </div>
+
+        <h4
+          className={`pos-prod-title text-[13.5px] font-semibold ${
+            isOutOfStock && inCartQty === 0
+              ? 'text-red-950'
+              : isYellowWarning
+              ? 'text-amber-950 font-semibold'
+              : 'text-slate-900 group-hover:text-amber-700'
+          } transition-colors line-clamp-2 h-[36px] leading-snug mt-2`}
+        >
+          {product.name}
+        </h4>
+      </div>
+
+      <div className="mt-auto pt-3 flex items-center justify-between">
+        <div className="flex items-baseline">
+          <span className="text-[10px] text-slate-400 font-medium">Rate:</span>
+          <span
+            className={`pos-price-val text-[14px] font-semibold ${
+              isOutOfStock && inCartQty === 0
+                ? 'text-red-900'
+                : isYellowWarning
+                ? 'text-amber-900 font-semibold'
+                : 'text-slate-900'
+            } font-mono ml-1`}
+          >
+            ₹{parseFloat(product.selling_price || 0).toFixed(2)}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          className={`pos-add-btn w-7 h-7 rounded-lg ${
+            isOutOfStock
+              ? inCartQty > 0
+                ? 'bg-amber-600 text-white hover:bg-amber-700 font-semibold cursor-pointer'
+                : 'bg-red-600 text-white hover:bg-red-700 cursor-not-allowed shadow-sm'
+              : isYellowWarning
+              ? 'bg-amber-500 text-slate-950 hover:bg-amber-600 font-semibold cursor-pointer'
+              : 'bg-[#fef3c7] text-amber-700 group-hover:bg-amber-500 group-hover:text-white cursor-pointer'
+          } flex items-center justify-center transition-all shadow-sm`}
+        >
+          {inCartQty > 0 && remainingStock === 0 ? (
+            <i className="fas fa-check text-xs"></i>
+          ) : (
+            <i className="fas fa-plus text-xs"></i>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+});
 
 export default function PosTerminal() {
   // State: Catalog & Categories (Instant SWR hydration from localStorage for 0ms load)
-  const [products, setProducts] = useState(() => {
-    try {
-      const saved = localStorage.getItem('sastha_pos_catalog');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [categories, setCategories] = useState(() => {
-    try {
-      const saved = localStorage.getItem('sastha_pos_categories');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [products, setProducts] = useState(() => readSwrCache('sastha_pos_catalog') || []);
+  const [categories, setCategories] = useState(() => readSwrCache('sastha_pos_categories') || readSwrCache('categories') || []);
   const [selectedCategory, setSelectedCategory] = useState({ id: 'all', name: 'All Idols & Items Catalog' });
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(() => {
-    try {
-      const saved = localStorage.getItem('sastha_pos_catalog');
-      return !saved || JSON.parse(saved).length === 0;
-    } catch {
-      return false;
-    }
-  });
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const [loading, setLoading] = useState(() => readSwrCache('sastha_pos_catalog') === null);
+  const searchDebounceRef = useRef(null);
+  const searchReqIdRef = useRef(0);
 
   // State: Cart & Held Bills
   const [cart, setCart] = useState([]);
@@ -42,11 +134,14 @@ export default function PosTerminal() {
     }
   });
 
-  const [storeSettings, setStoreSettings] = useState({
-    company_name: 'Sastha Sasti Enterprises',
-    company_gstin: '',
-    company_phone: '',
-    company_address: '',
+  const [storeSettings, setStoreSettings] = useState(() => {
+    const cached = readSwrCache('store_settings');
+    return cached || {
+      company_name: 'Sastha Sasti Enterprises',
+      company_gstin: '',
+      company_phone: '',
+      company_address: '',
+    };
   });
 
   // State: Customer
@@ -88,9 +183,9 @@ export default function PosTerminal() {
   const [whatsappShareUrl, setWhatsappShareUrl] = useState('');
   const [isCheckingOut, setIsCheckingOut] = useState(false);
 
-  // Settings
-  const [upiId, setUpiId] = useState('sasthasasti@sbi');
-  const [companyName, setCompanyName] = useState('Sastha Sasti');
+  // Store settings UPI / name from cached settings
+  const [upiId, setUpiId] = useState(() => readSwrCache('store_settings')?.company_upi_id || 'sasthasasti@sbi');
+  const [companyName, setCompanyName] = useState(() => readSwrCache('store_settings')?.company_name || 'Sastha Sasti');
 
   const searchInputRef = useRef(null);
   const categoryContainerRef = useRef(null);
@@ -157,24 +252,20 @@ export default function PosTerminal() {
 
   const fetchInitialData = async () => {
     try {
-      if (!products || products.length === 0) {
-        setLoading(true);
-      }
       const [prodRes, catRes] = await Promise.all([
         api.get('/products/search/pos'),
         api.get('/categories'),
       ]);
       if (prodRes && prodRes.data) {
         setProducts(prodRes.data);
-        try {
-          localStorage.setItem('sastha_pos_catalog', JSON.stringify(prodRes.data));
-        } catch {}
+        writeSwrCache('sastha_pos_catalog', prodRes.data);
+        try { localStorage.setItem('sastha_pos_catalog', JSON.stringify(prodRes.data)); } catch {}
       }
       if (catRes && catRes.data) {
         setCategories(catRes.data);
-        try {
-          localStorage.setItem('sastha_pos_categories', JSON.stringify(catRes.data));
-        } catch {}
+        writeSwrCache('categories', catRes.data);
+        writeSwrCache('sastha_pos_categories', catRes.data);
+        try { localStorage.setItem('sastha_pos_categories', JSON.stringify(catRes.data)); } catch {}
       }
     } catch (err) {
       console.error('Error loading POS catalog:', err);
@@ -190,25 +281,45 @@ export default function PosTerminal() {
       const cName = s.company_name && !s.company_name.toLowerCase().includes('divya') ? s.company_name : 'Sastha Sasti Enterprises';
       if (s.company_upi_id) setUpiId(s.company_upi_id);
       if (cName) setCompanyName(cName);
-      setStoreSettings({
+      const nextSettings = {
         company_name: cName,
         company_gstin: s.company_gstin || '',
         company_phone: s.company_phone || '',
         company_address: s.company_address || '',
-      });
+        company_upi_id: s.company_upi_id || 'sasthasasti@sbi',
+      };
+      setStoreSettings(nextSettings);
+      writeSwrCache('store_settings', nextSettings);
     } catch {}
   };
 
-  const handleSearch = async (query, catId) => {
+  const handleSearch = (query, catId) => {
     setSearchQuery(query);
-    try {
-      const resolvedCatId = catId === 'all' || !catId ? '' : catId;
-      const res = await api.get(`/products/search/pos?q=${encodeURIComponent(query)}&category_id=${resolvedCatId}`, { skipCache: true });
-      if (res && res.data) setProducts(res.data);
-    } catch (err) {
-      console.error(err);
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
     }
+    // Debounce remote query so rapid typing never hammers the server;
+    // visibleProducts useMemo handles instant 0ms client-side filtering immediately.
+    const reqId = ++searchReqIdRef.current;
+    searchDebounceRef.current = setTimeout(async () => {
+      try {
+        const resolvedCatId = catId === 'all' || !catId ? '' : catId;
+        const url = `/products/search/pos?q=${encodeURIComponent(query)}&category_id=${encodeURIComponent(resolvedCatId)}`;
+        const res = await api.get(url);
+        if (reqId === searchReqIdRef.current && res && res.data) {
+          setProducts(res.data);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }, query ? 250 : 0);
   };
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, []);
 
   const handleBarcodeOrSearchSubmit = async (e) => {
     if (e.key === 'Enter') {
@@ -232,8 +343,8 @@ export default function PosTerminal() {
     }
   };
 
-  // Cart Management
-  const addToCart = (product) => {
+  // Cart Management (memoized callback so memoized product cards never churn)
+  const addToCart = useCallback((product) => {
     const prodId = product.legacyId || product._id;
     const totalStock = parseInt(product.current_stock) || 0;
 
@@ -269,7 +380,7 @@ export default function PosTerminal() {
         },
       ];
     });
-  };
+  }, []);
 
   const updateCartQty = (idx, delta) => {
     setCart((prev) =>
@@ -763,11 +874,54 @@ export default function PosTerminal() {
     printWindow.document.close();
   };
 
-  const filteredCustomerList = customerList.filter(
-    (c) =>
-      c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
-      (c.mobile && c.mobile.includes(customerSearchQuery))
-  );
+  const filteredCustomerList = useMemo(() => {
+    const q = customerSearchQuery.toLowerCase();
+    if (!q) return customerList;
+    return customerList.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.mobile && c.mobile.includes(customerSearchQuery))
+    );
+  }, [customerList, customerSearchQuery]);
+
+  // O(1) cart quantity lookup map for product grid cards
+  const cartQtyMap = useMemo(() => {
+    const map = new Map();
+    for (const it of cart) {
+      if (it.product_id !== undefined) map.set(`id:${it.product_id}`, it.quantity);
+      if (it.sku) map.set(`sku:${it.sku}`, it.quantity);
+      if (it.code) map.set(`code:${it.code}`, it.quantity);
+    }
+    return map;
+  }, [cart]);
+
+  // Instant 0ms client-side filter synced with deferred search query
+  const visibleProducts = useMemo(() => {
+    const q = deferredSearchQuery.trim().toLowerCase();
+    const catId = selectedCategory?.id;
+    const catName = selectedCategory?.name?.toLowerCase();
+    const hasCat = catId && catId !== 'all';
+
+    if (!q && !hasCat) return products;
+
+    return products.filter((p) => {
+      if (hasCat) {
+        const matchCat =
+          String(p.category_id) === String(catId) ||
+          (p.category_name && p.category_name.toLowerCase() === catName);
+        if (!matchCat) return false;
+      }
+      if (!q) return true;
+      return (
+        (p.name && p.name.toLowerCase().includes(q)) ||
+        (p.god_name && p.god_name.toLowerCase().includes(q)) ||
+        (p.sku && p.sku.toLowerCase().includes(q)) ||
+        (p.barcode && String(p.barcode).toLowerCase().includes(q)) ||
+        (p.code && String(p.code).toLowerCase().includes(q)) ||
+        (p.material && p.material.toLowerCase().includes(q))
+      );
+    });
+  }, [products, deferredSearchQuery, selectedCategory]);
 
   return (
     <div className="h-full min-h-0 flex flex-col lg:flex-row gap-3 overflow-hidden">
@@ -789,7 +943,7 @@ export default function PosTerminal() {
               onChange={(e) => handleSearch(e.target.value, selectedCategory.id)}
               onKeyDown={handleBarcodeOrSearchSubmit}
               placeholder="Search Idol or Item by Name, SKU, Code [F2]..."
-              className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-4 py-2.5 text-xs font-medium text-slate-900 placeholder-slate-400 transition-all outline-none"
+              className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-4 py-2.5 text-xs font-normal text-slate-900 placeholder-slate-400 transition-all outline-none"
             />
           </div>
 
@@ -797,13 +951,13 @@ export default function PosTerminal() {
           <button
             type="button"
             onClick={() => setIsHeldModalOpen(true)}
-            className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-2 transition-colors shrink-0 cursor-pointer"
+            className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-2 transition-colors shrink-0 cursor-pointer"
           >
             <i className="fas fa-pause-circle text-amber-600 text-sm"></i>
             <span>Held Bills</span>
             <span
               id="held-bills-badge"
-              className="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center"
+              className="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] font-semibold flex items-center justify-center"
             >
               {heldBills.length}
             </span>
@@ -817,7 +971,7 @@ export default function PosTerminal() {
             <button
               type="button"
               onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-              className="relative w-full flex items-center bg-white border border-amber-500 shadow-md shadow-amber-500/20 hover:shadow-lg hover:shadow-amber-500/40 hover:border-amber-600 rounded-xl pl-10 pr-10 py-2.5 text-xs font-bold text-slate-800 cursor-pointer outline-none transition-all"
+              className="relative w-full flex items-center bg-white border border-amber-500 shadow-md shadow-amber-500/20 hover:shadow-lg hover:shadow-amber-500/40 hover:border-amber-600 rounded-xl pl-10 pr-10 py-2.5 text-xs font-semibold text-slate-800 cursor-pointer outline-none transition-all"
             >
               <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-amber-600">
                 <i className="fas fa-layer-group text-sm"></i>
@@ -871,7 +1025,7 @@ export default function PosTerminal() {
           </div>
 
           <div className="ml-4 hidden sm:block">
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
               <i className="fas fa-filter text-slate-300 mr-1"></i> Filter Category
             </span>
           </div>
@@ -905,124 +1059,26 @@ export default function PosTerminal() {
                 </div>
               </div>
             ))
-          ) : products.length === 0 ? (
+          ) : visibleProducts.length === 0 ? (
             <div className="col-span-full py-16 text-center text-slate-400">
               <i className="fas fa-box-open text-3xl mb-2 text-slate-300"></i>
-              <p className="font-bold text-slate-600 text-sm">No products found</p>
+              <p className="font-medium text-slate-600 text-sm">No products found</p>
               <p className="text-xs mt-1">Try another search keyword or switch category.</p>
             </div>
           ) : (
-            products.map((p) => {
-              const totalStock = parseInt(p.current_stock) || 0;
-              const cartItem = cart.find(
-                (it) => it.product_id === (p.legacyId || p._id) || (it.sku && it.sku === p.sku) || (it.code && it.code === p.code)
-              );
-              const inCartQty = cartItem ? cartItem.quantity : 0;
-              const remainingStock = Math.max(0, totalStock - inCartQty);
-              const isOutOfStock = remainingStock <= 0;
-              const isYellowWarning = !isOutOfStock && remainingStock <= 2;
-              const codeDisplay = p.barcode || p.code || p.sku;
-
+            visibleProducts.map((p) => {
+              const inCartQty =
+                cartQtyMap.get(`id:${p.legacyId || p._id}`) ??
+                (p.sku ? cartQtyMap.get(`sku:${p.sku}`) : undefined) ??
+                (p.code ? cartQtyMap.get(`code:${p.code}`) : undefined) ??
+                0;
               return (
-                <div
+                <PosProductCard
                   key={p._id || p.id}
-                  onClick={() => addToCart(p)}
-                  className={`pos-product-card h-[144px] ${
-                    isOutOfStock
-                      ? inCartQty > 0
-                        ? 'bg-amber-50/50 border border-amber-300 hover:border-amber-400 hover:shadow-md cursor-pointer'
-                        : 'pos-card-out-of-stock cursor-not-allowed shadow-xs'
-                      : isYellowWarning
-                      ? 'yellow-blink-warning cursor-pointer shadow-xs'
-                      : 'bg-white border border-slate-100 hover:border-amber-300 hover:shadow-md cursor-pointer'
-                  } shadow-sm rounded-2xl p-3.5 flex flex-col group transition-all`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={`pos-code-badge text-[10px] font-bold ${
-                          isOutOfStock && inCartQty === 0
-                            ? 'text-red-800 bg-red-100 border-red-300'
-                            : inCartQty > 0
-                            ? 'text-amber-900 bg-amber-100 border-amber-300'
-                            : isYellowWarning
-                            ? 'text-amber-900 bg-amber-100 border-amber-300'
-                            : 'text-amber-700 bg-[#fff8ef] border-amber-200'
-                        } px-2 py-0.5 rounded-md border whitespace-nowrap truncate inline-flex items-center gap-1`}
-                        title={p.sku ? `SKU: ${p.sku}` : ''}
-                      >
-                        <i className="fas fa-barcode text-[9px] text-amber-600"></i>
-                        <span>{codeDisplay}</span>
-                      </span>
-
-                      {inCartQty > 0 ? (
-                        <span className="pos-stock-badge bg-amber-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full border border-amber-700 shadow-xs whitespace-nowrap shrink-0 flex items-center gap-1">
-                          <i className="fas fa-shopping-cart text-[9px]"></i> {inCartQty} in Bill {remainingStock === 0 ? '(Max)' : `• ${remainingStock} left`}
-                        </span>
-                      ) : isOutOfStock ? (
-                        <span className="pos-stock-badge bg-red-600 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full border border-red-700 shadow-xs whitespace-nowrap shrink-0 flex items-center gap-1">
-                          <i className="fas fa-ban text-[9px]"></i> Out of Stock
-                        </span>
-                      ) : isYellowWarning ? (
-                        <span className="pos-stock-badge yellow-blink-badge text-[10px] font-black px-2.5 py-1 rounded-full border border-amber-600 shadow-xs whitespace-nowrap shrink-0 flex items-center gap-1">
-                          <i className="fas fa-exclamation-triangle text-[9px]"></i> Only {remainingStock} left!
-                        </span>
-                      ) : (
-                        <span className="pos-stock-badge bg-[#f0fdf4] text-emerald-600 text-[10px] font-bold px-2.5 py-1 rounded-full border border-[#bbf7d0] whitespace-nowrap shrink-0">
-                          {remainingStock} in stock
-                        </span>
-                      )}
-                    </div>
-
-                    <h4
-                      className={`pos-prod-title text-[13px] font-extrabold ${
-                        isOutOfStock && inCartQty === 0
-                          ? 'text-red-950'
-                          : isYellowWarning
-                          ? 'text-amber-950 font-black'
-                          : 'text-slate-900 group-hover:text-amber-700'
-                      } transition-colors line-clamp-2 h-[36px] leading-snug mt-2`}
-                    >
-                      {p.name}
-                    </h4>
-                  </div>
-
-                  <div className="mt-auto pt-3 flex items-center justify-between">
-                    <div className="flex items-baseline">
-                      <span className="text-[10px] text-slate-400 font-medium">Rate:</span>
-                      <span
-                        className={`pos-price-val text-[14px] font-black ${
-                          isOutOfStock && inCartQty === 0
-                            ? 'text-red-900'
-                            : isYellowWarning
-                            ? 'text-amber-900 font-black'
-                            : 'text-slate-900'
-                        } font-mono ml-1`}
-                      >
-                        ₹{parseFloat(p.selling_price || 0).toFixed(2)}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      className={`pos-add-btn w-7 h-7 rounded-lg ${
-                        isOutOfStock
-                          ? inCartQty > 0
-                            ? 'bg-amber-600 text-white hover:bg-amber-700 font-bold cursor-pointer'
-                            : 'bg-red-600 text-white hover:bg-red-700 cursor-not-allowed shadow-sm'
-                          : isYellowWarning
-                          ? 'bg-amber-500 text-slate-950 hover:bg-amber-600 font-bold cursor-pointer'
-                          : 'bg-[#fef3c7] text-amber-700 group-hover:bg-amber-500 group-hover:text-white cursor-pointer'
-                      } flex items-center justify-center transition-all shadow-sm`}
-                    >
-                      {inCartQty > 0 && remainingStock === 0 ? (
-                        <i className="fas fa-check text-xs"></i>
-                      ) : (
-                        <i className="fas fa-plus text-xs"></i>
-                      )}
-                    </button>
-                  </div>
-                </div>
+                  product={p}
+                  inCartQty={inCartQty}
+                  onAdd={addToCart}
+                />
               );
             })
           )}
@@ -1037,10 +1093,10 @@ export default function PosTerminal() {
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl mb-3 shrink-0">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 overflow-hidden">
-              <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs shrink-0 border border-amber-200">
+              <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-semibold text-xs shrink-0 border border-amber-200">
                 <i className="fas fa-user-check"></i>
               </div>
-              <span className="font-extrabold text-slate-800 text-xs tracking-tight flex items-center gap-1">
+              <span className="font-semibold text-slate-800 text-xs tracking-tight flex items-center gap-1">
                 <span>Customer Details</span>
                 <span className="text-slate-400 text-[10px] font-semibold uppercase tracking-wider">
                   (Defaults to Anonymous User)
@@ -1050,7 +1106,7 @@ export default function PosTerminal() {
             <button
               type="button"
               onClick={openCustomerModal}
-              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold transition-all shrink-0 flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
               <i className="fas fa-search text-[10px] text-amber-600"></i> Search [F4]
             </button>
@@ -1058,7 +1114,7 @@ export default function PosTerminal() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+              <label className="block text-[10px] font-medium text-slate-700 uppercase tracking-wider mb-1">
                 Mobile No (Optional)
               </label>
               <input
@@ -1068,11 +1124,11 @@ export default function PosTerminal() {
                 onChange={(e) => setCustomerMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="10-digit Mobile Number"
                 maxLength={10}
-                className="w-full bg-white border border-slate-300 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 outline-none transition-all"
+                className="w-full bg-white border border-slate-300 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-lg px-2.5 py-1.5 text-xs font-mono font-normal text-slate-900 outline-none transition-all"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+              <label className="block text-[10px] font-medium text-slate-700 uppercase tracking-wider mb-1">
                 Customer Name (Optional)
               </label>
               <input
@@ -1081,14 +1137,14 @@ export default function PosTerminal() {
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Customer Name (Defaults to Anonymous User)"
-                className="w-full bg-white border border-slate-300 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 outline-none transition-all"
+                className="w-full bg-white border border-slate-300 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-lg px-2.5 py-1.5 text-xs font-normal text-slate-900 outline-none transition-all"
               />
             </div>
           </div>
         </div>
 
         {/* Cart Header */}
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase tracking-wider shrink-0">
           <span>
             Billing Cart (<span id="cart-items-count" className="text-amber-700">{cart.length}</span>)
           </span>
@@ -1110,7 +1166,7 @@ export default function PosTerminal() {
           {cart.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-slate-400 py-10">
               <i className="fas fa-shopping-bag text-3xl mb-2 text-slate-300"></i>
-              <p className="text-xs font-semibold">Your cart is empty</p>
+              <p className="text-xs font-medium">Your cart is empty</p>
               <p className="text-[10px] text-slate-400">Click statues or items on left to add to bill [F2]</p>
             </div>
           ) : (
@@ -1121,10 +1177,10 @@ export default function PosTerminal() {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-mono font-bold text-amber-800 bg-amber-100/70 px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] font-mono font-semibold text-amber-800 bg-amber-100/70 px-1.5 py-0.5 rounded">
                       {item.code}
                     </span>
-                    <h5 className="text-xs font-bold text-slate-900 truncate">{item.name}</h5>
+                    <h5 className="text-xs font-semibold text-slate-900 truncate">{item.name}</h5>
                   </div>
                   <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                     ₹{item.unit_price.toFixed(2)} × {item.quantity} ={' '}
@@ -1141,7 +1197,7 @@ export default function PosTerminal() {
                     >
                       <i className="fas fa-minus text-[10px]"></i>
                     </button>
-                    <span className="w-7 text-center font-mono font-bold text-xs text-slate-800">
+                    <span className="w-7 text-center font-mono font-semibold text-xs text-slate-800">
                       {item.quantity}
                     </span>
                     <button
@@ -1186,7 +1242,7 @@ export default function PosTerminal() {
           <div className="flex items-center justify-between text-slate-600 font-medium">
             <span className="flex items-center gap-1.5">
               <span>GST Tax Rate:</span>
-              <span className="text-[9px] uppercase tracking-wider font-extrabold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+              <span className="text-[10px] uppercase tracking-wider font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                 Dynamic
               </span>
             </span>
@@ -1195,7 +1251,7 @@ export default function PosTerminal() {
                 id="pos-tax-preset"
                 value={taxPreset}
                 onChange={(e) => setTaxPreset(e.target.value)}
-                className="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-800 font-semibold outline-none focus:border-amber-500 cursor-pointer"
+                className="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-slate-800 font-normal outline-none focus:border-amber-500 cursor-pointer"
               >
                 <option value="0">0% (Nil)</option>
                 <option value="item">As per Item</option>
@@ -1216,7 +1272,7 @@ export default function PosTerminal() {
                   placeholder="%"
                   value={customTaxRate}
                   onChange={(e) => setCustomTaxRate(e.target.value)}
-                  className="w-14 bg-slate-50 border border-amber-400 rounded-lg px-1.5 py-1 text-xs text-slate-900 font-mono font-bold text-right outline-none"
+                  className="w-14 bg-slate-50 border border-amber-400 rounded-lg px-1.5 py-1 text-xs text-slate-900 font-mono font-normal text-right outline-none"
                 />
               )}
             </div>
@@ -1226,7 +1282,7 @@ export default function PosTerminal() {
           <div className="space-y-1 text-slate-600 text-xs font-mono">
             <div className="flex justify-between">
               <span className="text-slate-500 font-sans">Subtotal:</span>
-              <span id="summary-subtotal" className="font-bold text-slate-800">
+              <span id="summary-subtotal" className="font-semibold text-slate-800">
                 ₹{subtotal.toFixed(2)}
               </span>
             </div>
@@ -1247,12 +1303,12 @@ export default function PosTerminal() {
           {/* Grand Total */}
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
             <div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block">
+              <span className="text-[10px] uppercase font-semibold tracking-wider text-slate-500 block">
                 Total Amount
               </span>
               <span className="text-[10px] text-amber-800 font-semibold">Includes Taxes</span>
             </div>
-            <span id="summary-grandtotal" className="text-2xl font-black font-mono text-slate-900">
+            <span id="summary-grandtotal" className="text-2xl font-bold font-mono text-slate-900">
               ₹{grandTotal.toFixed(2)}
             </span>
           </div>
@@ -1260,11 +1316,11 @@ export default function PosTerminal() {
           {/* Quick Cash Tender & Change Display */}
           <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+              <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
                 <i className="fas fa-money-bill-wave text-emerald-600"></i> Cash Given (₹):
               </span>
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none text-slate-400 font-bold font-mono text-xs">
+                <span className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none text-slate-400 font-semibold font-mono text-xs">
                   ₹
                 </span>
                 <input
@@ -1274,19 +1330,19 @@ export default function PosTerminal() {
                   value={payAmountCash}
                   onChange={(e) => setPayAmountCash(e.target.value)}
                   placeholder={grandTotal.toFixed(2)}
-                  className="w-28 bg-white border border-emerald-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 rounded-lg pl-5 pr-2 py-1 text-xs font-mono font-black text-right text-slate-900 outline-none"
+                  className="w-28 bg-white border border-emerald-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 rounded-lg pl-5 pr-2 py-1 text-xs font-mono font-normal text-right text-slate-900 outline-none"
                 />
               </div>
             </div>
 
             {/* Quick Tender Pills */}
             <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 border-t border-slate-200">
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Quick:</span>
+              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Quick:</span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setPayAmountCash(grandTotal.toFixed(2))}
-                  className="px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-mono text-[10px] font-bold border border-emerald-300 transition-colors cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-mono text-[10px] font-semibold border border-emerald-300 transition-colors cursor-pointer"
                 >
                   Exact: ₹{grandTotal}
                 </button>
@@ -1295,7 +1351,7 @@ export default function PosTerminal() {
                     key={tender}
                     type="button"
                     onClick={() => setPayAmountCash(tender.toString())}
-                    className="px-1.5 py-0.5 rounded bg-white hover:bg-amber-100 hover:border-amber-300 text-slate-800 font-mono text-[10px] font-bold border border-slate-200 transition-colors cursor-pointer"
+                    className="px-1.5 py-0.5 rounded bg-white hover:bg-amber-100 hover:border-amber-300 text-slate-800 font-mono text-[10px] font-semibold border border-slate-200 transition-colors cursor-pointer"
                   >
                     ₹{tender}
                   </button>
@@ -1306,10 +1362,10 @@ export default function PosTerminal() {
             {/* Change to Return Notice */}
             {changeToReturn > 0 && (
               <div className="p-2 rounded-lg bg-emerald-600 text-white flex items-center justify-between font-mono shadow-xs animate-in fade-in">
-                <span className="text-[10px] uppercase font-black tracking-wide flex items-center gap-1">
+                <span className="text-[10px] uppercase font-semibold tracking-wide flex items-center gap-1">
                   <i className="fas fa-hand-holding-usd text-xs"></i> Change to Return:
                 </span>
-                <span className="text-base font-black">
+                <span className="text-base font-semibold">
                   ₹{changeToReturn.toFixed(2)}
                 </span>
               </div>
@@ -1324,7 +1380,7 @@ export default function PosTerminal() {
               disabled={isCheckingOut || !cart.length}
               onClick={handleDirectPrintAndWhatsapp}
               title="1-Click Direct Print & WhatsApp Bill to Customer"
-              className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-extrabold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
+              className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-semibold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
             >
               {isCheckingOut ? (
                 <i className="fas fa-circle-notch fa-spin text-sm"></i>
@@ -1344,7 +1400,7 @@ export default function PosTerminal() {
                 disabled={isCheckingOut || !cart.length}
                 onClick={() => processFastCheckout({ receiptMode: 'thermal', mobile: '' })}
                 title="Directly Print Thermal Receipt"
-                className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 disabled:opacity-50 font-bold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
+                className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
               >
                 <i className="fas fa-print text-indigo-600"></i>
                 <span className="truncate">Print Only</span>
@@ -1354,7 +1410,7 @@ export default function PosTerminal() {
                 type="button"
                 disabled={isCheckingOut || !cart.length}
                 onClick={holdCurrentBill}
-                className="bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 disabled:opacity-50 font-bold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
               >
                 <i className="fas fa-pause text-amber-600"></i>
                 <span className="truncate">Hold [F9]</span>
@@ -1365,7 +1421,7 @@ export default function PosTerminal() {
                 id="btn-pos-pay"
                 disabled={isCheckingOut || !cart.length}
                 onClick={openPaymentModal}
-                className="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 disabled:opacity-50 font-bold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
+                className="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
               >
                 <i className="fas fa-credit-card text-amber-700"></i>
                 <span className="truncate">Split [F8]</span>
@@ -1383,10 +1439,10 @@ export default function PosTerminal() {
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs border border-amber-200">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-semibold text-xs border border-amber-200">
                   <i className="fas fa-user-friends"></i>
                 </div>
-                <h3 className="text-base font-bold text-slate-900">Select or Add Customer</h3>
+                <h3 className="text-base font-semibold text-slate-900">Select or Add Customer</h3>
               </div>
               <button
                 type="button"
@@ -1414,7 +1470,7 @@ export default function PosTerminal() {
 
               {/* Customer Results */}
               <div>
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 px-0.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 px-0.5">
                   <span>Available Customers</span>
                   <span className="text-slate-400 font-normal">{filteredCustomerList.length} found</span>
                 </div>
@@ -1426,7 +1482,7 @@ export default function PosTerminal() {
                       className="p-2 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 flex items-center justify-between cursor-pointer transition-colors"
                     >
                       <div>
-                        <h6 className="text-xs font-bold text-slate-800">{c.name}</h6>
+                        <h6 className="text-xs font-semibold text-slate-800">{c.name}</h6>
                         <span className="text-[11px] text-slate-500 font-mono">{c.mobile || 'No Mobile'}</span>
                       </div>
                       <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-semibold capitalize">
@@ -1440,7 +1496,7 @@ export default function PosTerminal() {
               {/* Quick Register Customer Form */}
               <div className="pt-3 border-t border-slate-100">
                 <div className="flex items-center justify-between mb-2">
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                  <h5 className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                     <i className="fas fa-user-plus text-amber-600"></i> Quick Register Customer
                   </h5>
                   <span className="text-[10px] text-slate-400">Instant Link to Bill</span>
@@ -1463,7 +1519,7 @@ export default function PosTerminal() {
                   />
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
                     <i className="fas fa-check-circle"></i> Save & Select Customer
                   </button>
@@ -1481,7 +1537,7 @@ export default function PosTerminal() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-lg shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Complete Sales Payment</h3>
+              <h3 className="text-base font-semibold text-slate-900">Complete Sales Payment</h3>
               <button
                 type="button"
                 onClick={() => setIsPaymentModalOpen(false)}
@@ -1495,14 +1551,14 @@ export default function PosTerminal() {
               {/* Selected Customer Banner */}
               <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2 overflow-hidden">
-                  <div className="w-6 h-6 rounded-lg bg-amber-200/70 text-amber-800 flex items-center justify-center text-[10px] shrink-0 font-bold">
+                  <div className="w-6 h-6 rounded-lg bg-amber-200/70 text-amber-800 flex items-center justify-center text-[10px] shrink-0 font-semibold">
                     <i className="fas fa-user"></i>
                   </div>
                   <div className="overflow-hidden">
-                    <span className="text-slate-500 text-[10px] uppercase font-bold tracking-wider block leading-tight">
+                    <span className="text-slate-500 text-[10px] uppercase font-semibold tracking-wider block leading-tight">
                       Customer
                     </span>
-                    <span className="font-bold text-slate-900 truncate block">
+                    <span className="font-semibold text-slate-900 truncate block">
                       {customerName || 'Walk-in Retail Customer'}
                     </span>
                   </div>
@@ -1514,17 +1570,17 @@ export default function PosTerminal() {
 
               {/* Grand Total Display */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <span className="text-slate-500 text-xs uppercase font-bold tracking-wider">
+                <span className="text-slate-500 text-xs uppercase font-semibold tracking-wider">
                   Invoice Net Payable
                 </span>
-                <h2 className="text-3xl font-black font-mono text-slate-900 mt-1">
+                <h2 className="text-3xl font-bold font-mono text-slate-900 mt-1">
                   ₹{grandTotal.toFixed(2)}
                 </h2>
               </div>
 
               {/* Sales Channel: Offline vs Online */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                <label className="block font-medium text-slate-700 mb-1.5 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <i className="fas fa-store-alt text-amber-600"></i> Sales Channel / Mode
                   </span>
@@ -1549,7 +1605,7 @@ export default function PosTerminal() {
                       className="w-4 h-4 text-amber-600 focus:ring-amber-500"
                     />
                     <div>
-                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                         <i className="fas fa-store text-amber-600"></i> Offline Sale
                       </span>
                       <span className="text-[10px] text-slate-500 block leading-tight">
@@ -1574,7 +1630,7 @@ export default function PosTerminal() {
                       className="w-4 h-4 text-blue-600 focus:ring-blue-500"
                     />
                     <div>
-                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                         <i className="fas fa-globe text-blue-600"></i> Online Sale
                       </span>
                       <span className="text-[10px] text-slate-500 block leading-tight">
@@ -1587,7 +1643,7 @@ export default function PosTerminal() {
 
               {/* Payment Methods: Cash, Card, and UPI */}
               <div>
-                <label className="block font-bold text-slate-700 mb-2">Select Payment Method</label>
+                <label className="block font-medium text-slate-700 mb-2">Select Payment Method</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {/* Cash */}
                   <div className="p-3 bg-white border border-slate-200 hover:border-emerald-500 rounded-xl flex items-center justify-between text-slate-700 shadow-sm transition-all">
@@ -1598,12 +1654,12 @@ export default function PosTerminal() {
                         onChange={() => togglePosMethod('cash')}
                         className="w-4 h-4 text-emerald-600 border-slate-300 rounded focus:ring-emerald-500 cursor-pointer"
                       />
-                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
                         <i className="fas fa-money-bill-wave text-emerald-600"></i> Cash Payment
                       </span>
                     </label>
                     {payMethodCash && (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                         Default Method
                       </span>
                     )}
@@ -1618,7 +1674,7 @@ export default function PosTerminal() {
                         onChange={() => togglePosMethod('card')}
                         className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 cursor-pointer"
                       />
-                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
                         <i className="fas fa-credit-card text-blue-600"></i> Card / POS
                       </span>
                     </label>
@@ -1630,7 +1686,7 @@ export default function PosTerminal() {
                         value={payAmountCard}
                         onChange={(e) => setPayAmountCard(e.target.value)}
                         placeholder="Amount (₹)"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 font-mono font-bold text-slate-800 animate-in fade-in"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 font-mono font-normal text-slate-800 animate-in fade-in"
                       />
                     )}
                   </div>
@@ -1644,7 +1700,7 @@ export default function PosTerminal() {
                         onChange={() => togglePosMethod('upi')}
                         className="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500 cursor-pointer"
                       />
-                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
                         <i className="fas fa-mobile-alt text-indigo-600"></i> UPI
                       </span>
                     </label>
@@ -1656,7 +1712,7 @@ export default function PosTerminal() {
                         value={payAmountUpi}
                         onChange={(e) => setPayAmountUpi(e.target.value)}
                         placeholder="Amount (₹)"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 font-mono font-bold text-slate-800 animate-in fade-in"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 font-mono font-normal text-slate-800 animate-in fade-in"
                       />
                     )}
                   </div>
@@ -1667,13 +1723,13 @@ export default function PosTerminal() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block font-bold text-slate-800 text-xs">
-                      Total Amount Received (₹) <span className="text-emerald-600 font-extrabold">*</span>
+                    <label className="block font-medium text-slate-800 text-xs">
+                      Total Amount Received (₹) <span className="text-emerald-600 font-semibold">*</span>
                     </label>
                     <span className="text-[10px] text-slate-400 font-medium">Type cash received</span>
                   </div>
                   <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 font-bold font-mono text-sm">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 font-semibold font-mono text-sm">
                       ₹
                     </span>
                     <input
@@ -1683,16 +1739,16 @@ export default function PosTerminal() {
                       value={payAmountCash}
                       onChange={(e) => setPayAmountCash(e.target.value)}
                       placeholder="e.g. 1000"
-                      className="w-full bg-white border-2 border-emerald-500 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-mono font-black text-lg rounded-xl pl-7 pr-3 py-2 outline-none shadow-sm transition-all"
+                      className="w-full bg-white border-2 border-emerald-500 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 font-mono font-semibold text-lg rounded-xl pl-7 pr-3 py-2 outline-none shadow-sm transition-all"
                     />
                   </div>
                   {/* Quick Tender Pills */}
                   <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">Quick:</span>
+                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mr-0.5">Quick:</span>
                     <button
                       type="button"
                       onClick={() => setPayAmountCash(grandTotal.toFixed(2))}
-                      className="px-2 py-0.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-mono text-[11px] font-bold border border-emerald-300 transition-colors cursor-pointer"
+                      className="px-2 py-0.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-mono text-[11px] font-semibold border border-emerald-300 transition-colors cursor-pointer"
                     >
                       Exact: ₹{grandTotal}
                     </button>
@@ -1701,7 +1757,7 @@ export default function PosTerminal() {
                         key={tender}
                         type="button"
                         onClick={() => setPayAmountCash(tender.toString())}
-                        className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-amber-100 hover:border-amber-300 text-slate-800 font-mono text-[11px] font-bold border border-slate-200 transition-colors cursor-pointer"
+                        className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-amber-100 hover:border-amber-300 text-slate-800 font-mono text-[11px] font-semibold border border-slate-200 transition-colors cursor-pointer"
                       >
                         ₹{tender}
                       </button>
@@ -1710,7 +1766,7 @@ export default function PosTerminal() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-800 text-xs mb-1">
+                  <label className="block font-medium text-slate-800 text-xs mb-1">
                     {changeToReturn > 0
                       ? 'Balance to Return (Change)'
                       : balanceToPay > 0
@@ -1718,7 +1774,7 @@ export default function PosTerminal() {
                       : 'Payment Status'}
                   </label>
                   <div
-                    className={`w-full font-bold rounded-xl px-3 py-2 text-base font-mono flex items-center justify-between border-2 transition-all ${
+                    className={`w-full font-semibold rounded-xl px-3 py-2 text-base font-mono flex items-center justify-between border-2 transition-all ${
                       changeToReturn > 0
                         ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-sm'
                         : balanceToPay > 0
@@ -1726,7 +1782,7 @@ export default function PosTerminal() {
                         : 'bg-emerald-50/60 border-emerald-300 text-emerald-700'
                     }`}
                   >
-                    <span className="text-xl font-black">
+                    <span className="text-xl font-bold">
                       {changeToReturn > 0
                         ? `₹${changeToReturn.toFixed(2)}`
                         : balanceToPay > 0
@@ -1734,7 +1790,7 @@ export default function PosTerminal() {
                         : '₹0.00 (Exact Paid)'}
                     </span>
                     <span
-                      className={`text-[11px] uppercase font-black px-2.5 py-1 rounded-lg ${
+                      className={`text-[11px] uppercase font-semibold px-2.5 py-1 rounded-lg ${
                         changeToReturn > 0
                           ? 'bg-emerald-600 text-white animate-pulse'
                           : balanceToPay > 0
@@ -1747,7 +1803,7 @@ export default function PosTerminal() {
                   </div>
                   <p className="text-[11px] font-medium mt-1">
                     {changeToReturn > 0 ? (
-                      <span className="text-emerald-700 font-bold flex items-center gap-1">
+                      <span className="text-emerald-700 font-semibold flex items-center gap-1">
                         <i className="fas fa-hand-holding-usd text-emerald-600"></i> Customer gave ₹{totalAmountPaid.toFixed(2)}. Return ₹{changeToReturn.toFixed(2)} balance!
                       </span>
                     ) : balanceToPay > 0 ? (
@@ -1767,7 +1823,7 @@ export default function PosTerminal() {
                       <i className="fas fa-hand-holding-usd"></i>
                     </div>
                     <div>
-                      <span className="text-xs uppercase font-black tracking-wider text-emerald-100 block">
+                      <span className="text-xs uppercase font-semibold tracking-wider text-emerald-100 block">
                         Change / Balance to Return Customer
                       </span>
                       <span className="text-xs font-semibold text-white">
@@ -1776,10 +1832,10 @@ export default function PosTerminal() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-3xl font-black font-mono tracking-tight text-white block">
+                    <span className="text-3xl font-bold font-mono tracking-tight text-white block">
                       ₹{changeToReturn.toFixed(2)}
                     </span>
-                    <span className="text-[10px] bg-white text-emerald-800 font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider inline-block shadow-sm">
+                    <span className="text-[10px] bg-white text-emerald-800 font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-wider inline-block shadow-sm">
                       Return ₹{changeToReturn.toFixed(2)}
                     </span>
                   </div>
@@ -1788,12 +1844,12 @@ export default function PosTerminal() {
 
               {/* Receipt Delivery Mode */}
               <div className="pt-1">
-                <label className="block font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                <label className="block font-medium text-slate-700 mb-1.5 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <i className="fas fa-paper-plane text-amber-600 text-xs"></i>
                     <span>Bill Delivery Method (Customer Preference)</span>
                   </span>
-                  <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider">
+                  <span className="text-[10px] text-amber-700 font-semibold uppercase tracking-wider">
                     Select delivery
                   </span>
                 </label>
@@ -1812,7 +1868,7 @@ export default function PosTerminal() {
                       className="hidden"
                     />
                     <i className="fas fa-receipt text-lg text-amber-600"></i>
-                    <span className="text-xs font-bold text-slate-800">Thermal Print</span>
+                    <span className="text-xs font-semibold text-slate-800">Thermal Print</span>
                   </label>
 
                   <label
@@ -1829,7 +1885,7 @@ export default function PosTerminal() {
                       className="hidden"
                     />
                     <i className="fab fa-whatsapp text-xl text-emerald-600"></i>
-                    <span className="text-xs font-bold text-slate-800">WhatsApp Bill</span>
+                    <span className="text-xs font-semibold text-slate-800">WhatsApp Bill</span>
                   </label>
 
                   <label
@@ -1846,14 +1902,14 @@ export default function PosTerminal() {
                       className="hidden"
                     />
                     <i className="fas fa-print text-lg text-indigo-600"></i>
-                    <span className="text-xs font-bold text-slate-800">Print + WA</span>
+                    <span className="text-xs font-semibold text-slate-800">Print + WA</span>
                   </label>
                 </div>
               </div>
 
               {/* Notes */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Invoice Notes</label>
+                <label className="block font-medium text-slate-700 mb-1">Invoice Notes</label>
                 <input
                   type="text"
                   value={invoiceNotes}
@@ -1876,7 +1932,7 @@ export default function PosTerminal() {
                   type="button"
                   disabled={isCheckingOut}
                   onClick={() => processCheckout()}
-                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-bold shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-semibold shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isCheckingOut ? (
                     <>
@@ -1901,7 +1957,7 @@ export default function PosTerminal() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-md shadow-2xl relative max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Suspended / Held Bills</h3>
+              <h3 className="text-base font-semibold text-slate-900">Suspended / Held Bills</h3>
               <button
                 type="button"
                 onClick={() => setIsHeldModalOpen(false)}
@@ -1924,7 +1980,7 @@ export default function PosTerminal() {
                     className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2"
                   >
                     <div>
-                      <div className="font-bold text-slate-900 flex items-center gap-2">
+                      <div className="font-semibold text-slate-900 flex items-center gap-2">
                         <span>{b.customerName}</span>
                         <span className="text-[10px] text-slate-400 font-mono">{b.timestamp}</span>
                       </div>
@@ -1936,7 +1992,7 @@ export default function PosTerminal() {
                       <button
                         type="button"
                         onClick={() => resumeHeldBill(b)}
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                       >
                         Resume
                       </button>
@@ -1975,10 +2031,10 @@ export default function PosTerminal() {
             <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center text-3xl mx-auto mb-4 border border-emerald-200">
               <i className="fas fa-check"></i>
             </div>
-            <h3 className="text-xl font-bold text-slate-900">Invoice Generated!</h3>
+            <h3 className="text-xl font-semibold text-slate-900">Invoice Generated!</h3>
             <p className="text-xs text-slate-500 mt-1">
               Invoice Number:{' '}
-              <span className="text-amber-800 font-mono font-bold text-sm">
+              <span className="text-amber-800 font-mono font-semibold text-sm">
                 {completedInvoice.invoice_no}
               </span>
             </p>
@@ -1986,14 +2042,14 @@ export default function PosTerminal() {
             <div className="mt-2 py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-xl inline-flex items-center gap-2 text-xs font-mono text-slate-700">
               <span>
                 Customer:{' '}
-                <strong className="text-slate-900 font-bold">
+                <strong className="text-slate-900 font-semibold">
                   {completedInvoice.customer_name || 'Anonymous User'}
                 </strong>
               </span>
               <span className="text-slate-300">•</span>
               <span>
                 Mobile:{' '}
-                <strong className="text-amber-700 font-bold">
+                <strong className="text-amber-700 font-semibold">
                   {completedInvoice.customer_mobile || '—'}
                 </strong>
               </span>
@@ -2003,15 +2059,15 @@ export default function PosTerminal() {
             {completedInvoice.change_amount > 0 && (
               <div className="mt-3 p-3 bg-emerald-50 border-2 border-emerald-500 rounded-xl flex items-center justify-between text-left">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-sm font-bold">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-sm font-semibold">
                     <i className="fas fa-hand-holding-usd"></i>
                   </div>
                   <div>
-                    <span className="text-xs font-black text-emerald-900 block">Change to Return:</span>
+                    <span className="text-xs font-semibold text-emerald-900 block">Change to Return:</span>
                     <span className="text-[10px] text-emerald-700">Hand change to customer</span>
                   </div>
                 </div>
-                <span className="text-xl font-black text-emerald-700 font-mono">
+                <span className="text-xl font-bold text-emerald-700 font-mono">
                   ₹{parseFloat(completedInvoice.change_amount).toFixed(2)}
                 </span>
               </div>
@@ -2022,7 +2078,7 @@ export default function PosTerminal() {
               <button
                 type="button"
                 onClick={printThermalReceipt}
-                className="py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex flex-col items-center justify-center gap-1.5 transition-all border border-slate-200 shadow-sm cursor-pointer hover:border-amber-400"
+                className="py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1.5 transition-all border border-slate-200 shadow-sm cursor-pointer hover:border-amber-400"
               >
                 <i className="fas fa-receipt text-xl text-amber-600"></i>
                 <span>Thermal Print (80mm)</span>
@@ -2033,7 +2089,7 @@ export default function PosTerminal() {
                 href={whatsappShareUrl || `https://wa.me/91${completedInvoice.customer_mobile}?text=${encodeURIComponent(`Dear ${completedInvoice.customer_name}, your ${storeSettings.company_name || 'Sastha Sasti Enterprises'} invoice ${completedInvoice.invoice_no} for amount ₹${completedInvoice.grand_total} is generated.`)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex flex-col items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-600/20 cursor-pointer"
+                className="py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex flex-col items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-600/20 cursor-pointer"
               >
                 <i className="fab fa-whatsapp text-2xl text-white"></i>
                 <span>Share on WhatsApp</span>
@@ -2047,7 +2103,7 @@ export default function PosTerminal() {
                   setIsCompleteModalOpen(false);
                   searchInputRef.current?.focus();
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-sm transition-colors cursor-pointer"
               >
                 New Bill [F2]
               </button>
@@ -2074,7 +2130,7 @@ export default function PosTerminal() {
               <i className="fab fa-whatsapp"></i>
             </div>
 
-            <h3 className="text-base font-extrabold text-slate-900">
+            <h3 className="text-base font-semibold text-slate-900">
               WhatsApp Bill Delivery
             </h3>
             <p className="text-xs text-slate-500 mt-1 mb-4">
@@ -2083,7 +2139,7 @@ export default function PosTerminal() {
 
             <form onSubmit={handleMobilePromptSubmit} className="space-y-3">
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 font-bold text-xs font-mono">
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 font-semibold text-xs font-mono">
                   +91
                 </span>
                 <input
@@ -2093,7 +2149,7 @@ export default function PosTerminal() {
                   value={promptMobileNumber}
                   onChange={(e) => setPromptMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   placeholder="10-digit Mobile Number"
-                  className="w-full bg-slate-50 border-2 border-emerald-500 focus:bg-white focus:border-emerald-600 rounded-xl pl-11 pr-3 py-2 text-sm font-mono font-bold text-slate-900 outline-none text-left"
+                  className="w-full bg-slate-50 border-2 border-emerald-500 focus:bg-white focus:border-emerald-600 rounded-xl pl-11 pr-3 py-2 text-sm font-mono font-normal text-slate-900 outline-none text-left"
                 />
               </div>
 
@@ -2101,7 +2157,7 @@ export default function PosTerminal() {
                 <button
                   type="submit"
                   disabled={promptMobileNumber.length < 10}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
                 >
                   <i className="fab fa-whatsapp text-sm"></i> Send WhatsApp & Print Bill
                 </button>
@@ -2109,7 +2165,7 @@ export default function PosTerminal() {
                 <button
                   type="button"
                   onClick={handleMobilePromptSkip}
-                  className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <i className="fas fa-print text-slate-500"></i> Skip WhatsApp, Just Print
                 </button>
@@ -2122,7 +2178,7 @@ export default function PosTerminal() {
       {/* Floating Success Toast */}
       {successToast && (
         <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-slate-700 animate-in slide-in-from-bottom">
-          <div className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0 font-bold">
+          <div className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0 font-semibold">
             <i className="fas fa-check"></i>
           </div>
           <span className="text-xs font-semibold">{successToast}</span>

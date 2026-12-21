@@ -414,11 +414,11 @@ export default function CustomerInvoices() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 flex items-center justify-center font-bold">
+            <span className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 flex items-center justify-center font-semibold">
               <i className="fas fa-file-invoice text-base"></i>
             </span>
             <div>
-              <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Customer Invoice Details</h1>
+              <h1 className="text-xl font-bold text-slate-900 tracking-tight">Customer Invoice Details</h1>
               <p className="text-xs text-slate-500">
                 Live sales register from POS Billing Terminal, customer order invoices, and settlement tracking.
               </p>
@@ -428,10 +428,10 @@ export default function CustomerInvoices() {
         <div className="flex items-center gap-2.5 flex-wrap">
           <Link
             to="/pos"
-            className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
+            className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
           >
             <i className="fas fa-cash-register"></i> POS Terminal{' '}
-            <span className="text-[9px] bg-white/20 px-1 py-0.2 rounded font-extrabold uppercase">F2</span>
+            <span className="text-[10px] bg-white/20 px-1 py-0.2 rounded font-semibold uppercase">F2</span>
           </Link>
         </div>
       </div>
@@ -441,10 +441,10 @@ export default function CustomerInvoices() {
         {/* Total Invoiced Sales */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
               Total Sales Billed
             </span>
-            <span className="text-xl font-extrabold text-slate-900 font-mono tracking-tight">
+            <span className="text-xl font-bold text-slate-900 font-mono tracking-tight">
               ₹{metrics.total_sales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
             <span className="text-[11px] text-slate-500 block mt-0.5 font-medium">
@@ -459,10 +459,10 @@ export default function CustomerInvoices() {
         {/* Total Collected */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
               Total Collected
             </span>
-            <span className="text-xl font-extrabold text-emerald-700 font-mono tracking-tight">
+            <span className="text-xl font-bold text-emerald-700 font-mono tracking-tight">
               ₹{metrics.total_paid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
             <span className="text-[11px] text-emerald-600 block mt-0.5 font-medium">
@@ -478,10 +478,10 @@ export default function CustomerInvoices() {
         {/* Outstanding Due Balance */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
               Due / Pending Balance
             </span>
-            <span className="text-xl font-extrabold text-rose-700 font-mono tracking-tight">
+            <span className="text-xl font-bold text-rose-700 font-mono tracking-tight">
               ₹{metrics.total_due.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
             <span className="text-[11px] text-rose-600 block mt-0.5 font-medium">
@@ -497,10 +497,10 @@ export default function CustomerInvoices() {
         {/* Total Invoices Records */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
               Invoice Records
             </span>
-            <span className="text-xl font-extrabold text-slate-900 font-mono tracking-tight">
+            <span className="text-xl font-bold text-slate-900 font-mono tracking-tight">
               {metrics.total_invoices}
             </span>
             <span className="text-[11px] text-slate-500 block mt-0.5 font-medium">
@@ -520,7 +520,7 @@ export default function CustomerInvoices() {
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5"
         >
           <div className="lg:col-span-2">
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+            <label className="block text-[10px] font-medium uppercase text-slate-400 mb-1">
               Search Customer / Invoice
             </label>
             <div className="relative">
@@ -536,7 +536,7 @@ export default function CustomerInvoices() {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Sales Mode</label>
+            <label className="block text-[10px] font-medium uppercase text-slate-400 mb-1">Sales Mode</label>
             <select
               value={salesMode}
               onChange={(e) => setSalesMode(e.target.value)}
@@ -549,7 +549,7 @@ export default function CustomerInvoices() {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Payment Status</label>
+            <label className="block text-[10px] font-medium uppercase text-slate-400 mb-1">Payment Status</label>
             <select
               value={paymentStatus}
               onChange={(e) => setPaymentStatus(e.target.value)}
@@ -563,7 +563,7 @@ export default function CustomerInvoices() {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Payment Method</label>
+            <label className="block text-[10px] font-medium uppercase text-slate-400 mb-1">Payment Method</label>
             <select
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value)}
@@ -579,7 +579,7 @@ export default function CustomerInvoices() {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Date Range</label>
+            <label className="block text-[10px] font-medium uppercase text-slate-400 mb-1">Date Range</label>
             <div className="grid grid-cols-2 gap-1.5">
               <input
                 type="date"
@@ -599,7 +599,7 @@ export default function CustomerInvoices() {
           <div className="flex items-end gap-2">
             <button
               type="submit"
-              className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-2 rounded-xl text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 h-[35px] cursor-pointer"
+              className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-semibold px-3 py-2 rounded-xl text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 h-[35px] cursor-pointer"
             >
               <i className="fas fa-filter"></i> Apply
             </button>
@@ -619,16 +619,16 @@ export default function CustomerInvoices() {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
               <tr>
-                <th className="py-3 px-4 font-bold text-slate-700">Invoice No</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Date & Time</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Customer Details</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Sales Channel</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Payment Mode</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Amount Billed</th>
-                <th className="py-3 px-4 font-bold text-slate-700">Settled Status</th>
-                <th className="py-3 px-4 font-bold text-slate-700 text-right">Actions</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Invoice No</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Date & Time</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Customer Details</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Sales Channel</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Payment Mode</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Amount Billed</th>
+                <th className="py-3 px-4 font-semibold text-slate-700">Settled Status</th>
+                <th className="py-3 px-4 font-semibold text-slate-700 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -643,7 +643,7 @@ export default function CustomerInvoices() {
                 <tr>
                   <td colSpan="8" className="py-12 text-center text-slate-400">
                     <i className="fas fa-file-invoice text-3xl mb-2 text-slate-300 block"></i>
-                    <p className="font-bold text-slate-600 text-sm">No customer invoices found</p>
+                    <p className="font-medium text-slate-600 text-sm">No customer invoices found</p>
                   </td>
                 </tr>
               ) : (
@@ -655,7 +655,7 @@ export default function CustomerInvoices() {
 
                   return (
                     <tr key={inv._id || inv.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-amber-800">
+                      <td className="py-3 px-4 font-mono font-semibold text-amber-800">
                         {inv.invoice_no}
                       </td>
                       <td className="py-3 px-4 text-slate-600">
@@ -666,12 +666,12 @@ export default function CustomerInvoices() {
                         })}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="font-bold text-slate-900 block">{inv.customer_name || 'Anonymous User'}</span>
+                        <span className="font-semibold text-slate-900 block">{inv.customer_name || 'Anonymous User'}</span>
                         <span className="text-[11px] text-slate-400 font-mono">{inv.customer_mobile || '—'}</span>
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
                             inv.sales_mode === 'online'
                               ? 'bg-blue-50 text-blue-700 border border-blue-200'
                               : 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -680,20 +680,20 @@ export default function CustomerInvoices() {
                           {inv.sales_mode || 'offline'}
                         </span>
                       </td>
-                      <td className="py-3 px-4 uppercase text-[10px] font-bold text-slate-600 font-mono">
+                      <td className="py-3 px-4 uppercase text-[10px] font-semibold text-slate-600 font-mono">
                         {inv.payment_method || 'cash'}
                       </td>
                       <td className="py-3 px-4 font-mono">
-                        <span className="font-black text-slate-900 text-sm block">₹{gTotal.toFixed(2)}</span>
+                        <span className="font-semibold text-slate-900 text-sm block">₹{gTotal.toFixed(2)}</span>
                         {bDue > 0 && (
-                          <span className="text-[10px] text-rose-600 font-bold block">
+                          <span className="text-[10px] text-rose-600 font-semibold block">
                             Due: ₹{bDue.toFixed(2)}
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
                             status === 'paid'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : status === 'partial'
@@ -783,7 +783,7 @@ export default function CustomerInvoices() {
               <select
                 value={limit}
                 onChange={(e) => handleLimitChange(e.target.value)}
-                className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 outline-none focus:border-amber-500 font-medium cursor-pointer"
+                className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 outline-none focus:border-amber-500 font-normal cursor-pointer"
               >
                 <option value={10}>10</option>
                 <option value={20}>20</option>
@@ -826,7 +826,7 @@ export default function CustomerInvoices() {
                   key={p}
                   type="button"
                   onClick={() => handlePageChange(p)}
-                  className={`w-8 h-8 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                  className={`w-8 h-8 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
                     p === pagination.page
                       ? 'bg-amber-600 text-white shadow-xs'
                       : 'bg-white border border-slate-200 hover:bg-slate-100 text-slate-700'
@@ -867,10 +867,10 @@ export default function CustomerInvoices() {
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-2xl shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs">
+                <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-semibold text-xs">
                   <i className="fas fa-receipt"></i>
                 </span>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-semibold text-slate-900">
                   Invoice #{selectedInvoice.invoice_no}
                 </h3>
               </div>
@@ -886,23 +886,23 @@ export default function CustomerInvoices() {
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                 <div>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase">Customer</span>
-                  <p className="font-bold text-slate-900 text-sm">{selectedInvoice.customer_name || 'Anonymous User'}</p>
+                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Customer</span>
+                  <p className="font-medium text-slate-900 text-sm">{selectedInvoice.customer_name || 'Anonymous User'}</p>
                   <p className="text-slate-500 font-mono">{selectedInvoice.customer_mobile || '—'}</p>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase">Invoice Date</span>
-                  <p className="font-bold text-slate-900">
+                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Invoice Date</span>
+                  <p className="font-medium text-slate-900">
                     {new Date(selectedInvoice.invoice_date || selectedInvoice.created_at).toLocaleString('en-IN')}
                   </p>
-                  <p className="text-emerald-700 font-bold uppercase">{selectedInvoice.sales_mode || 'Offline'}</p>
+                  <p className="text-emerald-700 font-semibold uppercase">{selectedInvoice.sales_mode || 'Offline'}</p>
                 </div>
               </div>
 
               {/* Items Table */}
               <div className="rounded-xl border border-slate-200 overflow-hidden">
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] border-b border-slate-200">
+                  <thead className="bg-slate-50 text-slate-500 font-semibold uppercase text-[10px] border-b border-slate-200">
                     <tr>
                       <th className="py-2.5 px-3">Item Description</th>
                       <th className="py-2.5 px-3 text-center">Qty</th>
@@ -913,12 +913,12 @@ export default function CustomerInvoices() {
                   <tbody className="divide-y divide-slate-100 font-mono">
                     {(selectedInvoice.items || []).map((it, i) => (
                       <tr key={i}>
-                        <td className="py-2 px-3 font-sans font-bold text-slate-900">
+                        <td className="py-2 px-3 font-sans font-semibold text-slate-900">
                           {it.name || it.product_name}
                         </td>
                         <td className="py-2 px-3 text-center">{it.quantity}</td>
                         <td className="py-2 px-3 text-right">₹{parseFloat(it.unit_price).toFixed(2)}</td>
-                        <td className="py-2 px-3 text-right font-bold">
+                        <td className="py-2 px-3 text-right font-semibold">
                           ₹{parseFloat(it.total || (it.quantity * it.unit_price)).toFixed(2)}
                         </td>
                       </tr>
@@ -941,11 +941,11 @@ export default function CustomerInvoices() {
                   <span className="font-sans">GST Tax:</span>
                   <span>₹{parseFloat(selectedInvoice.tax_amount || 0).toFixed(2)}</span>
                 </div>
-                <div className="flex justify-between font-black text-slate-900 text-base pt-2 border-t border-slate-200">
+                <div className="flex justify-between font-semibold text-slate-900 text-base pt-2 border-t border-slate-200">
                   <span className="font-sans">Grand Total:</span>
                   <span>₹{parseFloat(selectedInvoice.grand_total).toFixed(2)}</span>
                 </div>
-                <div className="flex justify-between text-emerald-700 font-bold">
+                <div className="flex justify-between text-emerald-700 font-semibold">
                   <span className="font-sans">Paid Amount:</span>
                   <span>₹{parseFloat(selectedInvoice.paid_amount || selectedInvoice.grand_total).toFixed(2)}</span>
                 </div>
@@ -955,14 +955,14 @@ export default function CustomerInvoices() {
                 <button
                   type="button"
                   onClick={() => printThermal(selectedInvoice)}
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm cursor-pointer"
                 >
                   <i className="fas fa-receipt mr-1"></i> Thermal Print
                 </button>
                 <button
                   type="button"
                   onClick={() => printA4(selectedInvoice)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold shadow-sm cursor-pointer"
                 >
                   <i className="fas fa-print mr-1"></i> A4 Invoice
                 </button>

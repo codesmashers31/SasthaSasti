@@ -143,7 +143,13 @@ export const searchForPos = async (req, res) => {
 };
 
 export const getNextSequentialBarcode = async () => {
-  const products = await Product.find({}, 'barcode legacyId').lean();
+  const [products, settingsDocs] = await Promise.all([
+    Product.find({}, 'barcode legacyId').lean(),
+    Setting.find({
+      key: { $in: ['barcode_format', 'barcode_prefix', 'barcode_separator'] },
+    }).lean(),
+  ]);
+
   let maxNum = 0;
   for (const p of products) {
     if (!p || !p.barcode) continue;
@@ -163,13 +169,10 @@ export const getNextSequentialBarcode = async () => {
 
   const nextVal = maxNum > 0 ? maxNum + 1 : (products.length > 0 ? products.length + 1 : 1);
 
-  const formatSetting = await Setting.findOne({ key: 'barcode_format' }).lean();
-  const prefixSetting = await Setting.findOne({ key: 'barcode_prefix' }).lean();
-  const sepSetting = await Setting.findOne({ key: 'barcode_separator' }).lean();
-
-  const format = formatSetting ? formatSetting.value : 'numeric';
-  const prefix = prefixSetting ? prefixSetting.value : '';
-  const sep = sepSetting !== undefined && sepSetting !== null ? sepSetting.value : '';
+  const settingsMap = new Map(settingsDocs.map((s) => [s.key, s.value]));
+  const format = settingsMap.get('barcode_format') || 'numeric';
+  const prefix = settingsMap.get('barcode_prefix') || '';
+  const sep = settingsMap.get('barcode_separator') ?? '';
 
   const numStr = format === 'padded' ? String(nextVal).padStart(3, '0') : String(nextVal);
   if (prefix) {

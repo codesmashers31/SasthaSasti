@@ -94,7 +94,7 @@ export default function SupplierList() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Master Sthapathis & Bronze Foundries</h1>
+          <h1 className="text-xl font-bold text-slate-900">Master Sthapathis & Bronze Foundries</h1>
           <p className="text-xs text-slate-500">
             Track traditional sculptors, raw brass metal foundries, purchase history, and outstanding payables
           </p>
@@ -102,7 +102,7 @@ export default function SupplierList() {
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer"
         >
           <i className="fas fa-hammer"></i> Register Sthapathi / Foundry
         </button>
@@ -135,7 +135,7 @@ export default function SupplierList() {
             <div className="w-16 h-16 mx-auto mb-4 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 shadow-sm">
               <i className="fas fa-hammer text-2xl"></i>
             </div>
-            <h3 className="text-sm font-bold text-slate-800">No suppliers found</h3>
+            <h3 className="text-sm font-semibold text-slate-800">No suppliers found</h3>
             <p className="text-xs text-slate-400 mt-1">Get started by registering your first artisan or foundry above.</p>
           </div>
         ) : (
@@ -146,7 +146,7 @@ export default function SupplierList() {
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-mono font-bold text-xs border border-amber-200">
+                  <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-mono font-semibold text-xs border border-amber-200">
                     {s.supplier_code || s.code || `SUP-${s.legacyId || s.id}`}
                   </span>
                   <span className="text-[10px] text-slate-500 font-semibold">
@@ -154,7 +154,7 @@ export default function SupplierList() {
                   </span>
                 </div>
 
-                <h3 className="text-base font-bold text-slate-900 mb-1">{s.name}</h3>
+                <h3 className="text-base font-semibold text-slate-900 mb-1">{s.name}</h3>
                 <div className="text-xs text-slate-600 font-medium">
                   {s.contact_person || 'Master Artisan'}
                 </div>
@@ -167,7 +167,7 @@ export default function SupplierList() {
                 <div>
                   <span className="text-[10px] text-slate-400 block font-sans">Outstanding Payable</span>
                   <span
-                    className={`text-sm font-black ${
+                    className={`text-sm font-semibold ${
                       (parseFloat(s.outstanding_balance) || 0) > 0 ? 'text-amber-800' : 'text-emerald-700'
                     }`}
                   >
@@ -204,7 +204,7 @@ export default function SupplierList() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-lg shadow-2xl relative">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-semibold text-slate-900">
                 {editingSupplier ? 'Edit Sthapathi / Foundry' : 'Register Sthapathi / Foundry'}
               </h3>
               <button
@@ -218,7 +218,7 @@ export default function SupplierList() {
 
             <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-medium text-slate-700 mb-1">
                   Foundry / Workshop Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -233,7 +233,7 @@ export default function SupplierList() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Master Sthapathi / Contact</label>
+                  <label className="block font-medium text-slate-700 mb-1">Master Sthapathi / Contact</label>
                   <input
                     type="text"
                     value={formData.contact_person}
@@ -243,7 +243,7 @@ export default function SupplierList() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label className="block font-medium text-slate-700 mb-1">
                     Phone Number (Optional)
                   </label>
                   <input
@@ -258,7 +258,7 @@ export default function SupplierList() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Email</label>
+                  <label className="block font-medium text-slate-700 mb-1">Email</label>
                   <input
                     type="email"
                     value={formData.email}
@@ -268,7 +268,7 @@ export default function SupplierList() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">GSTIN Number</label>
+                  <label className="block font-medium text-slate-700 mb-1">GSTIN Number</label>
                   <input
                     type="text"
                     value={formData.gst_number}
@@ -281,7 +281,7 @@ export default function SupplierList() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">City / Town (Optional)</label>
+                  <label className="block font-medium text-slate-700 mb-1">City / Town (Optional)</label>
                   <input
                     type="text"
                     value={formData.city}
@@ -291,7 +291,7 @@ export default function SupplierList() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">State (Optional)</label>
+                  <label className="block font-medium text-slate-700 mb-1">State (Optional)</label>
                   <input
                     type="text"
                     value={formData.state}
@@ -312,7 +312,7 @@ export default function SupplierList() {
                 </button>
                 <button
                   type="submit"
-                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-semibold shadow-md cursor-pointer"
                 >
                   Save Sthapathi
                 </button>

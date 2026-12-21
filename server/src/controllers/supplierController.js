@@ -478,7 +478,7 @@ export const getSupplierInvoices = async (req, res) => {
     }
     if (payment_status) filter.payment_status = payment_status;
 
-    const suppliers = await Supplier.find(filter).sort({ createdAt: -1 });
+    const suppliers = await Supplier.find(filter).sort({ createdAt: -1 }).lean();
 
     const invoices = suppliers.map(s => ({
       id: s._id,

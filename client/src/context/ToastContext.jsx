@@ -72,7 +72,7 @@ export const ToastProvider = ({ children }) => {
             >
               <div className="flex items-center gap-3 min-w-0">
                 <i className={`${iconClass} text-lg shrink-0`}></i>
-                <div className="text-xs font-bold leading-snug break-words">
+                <div className="text-xs font-semibold leading-snug break-words">
                   {toast.message}
                 </div>
               </div>

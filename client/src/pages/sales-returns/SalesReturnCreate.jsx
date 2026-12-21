@@ -95,14 +95,14 @@ export default function SalesReturnCreate() {
     <div className="space-y-6 max-w-4xl mx-auto pb-12">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Process Sales Return</h1>
+          <h1 className="text-xl font-bold text-slate-900">Process Sales Return</h1>
           <p className="text-xs text-slate-500">
             Lookup original invoice, select items to return, and issue customer refund
           </p>
         </div>
         <Link
           to="/sales-returns"
-          className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+          className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-semibold shadow-sm cursor-pointer"
         >
           <i className="fas fa-arrow-left mr-1"></i> Back
         </Link>
@@ -110,7 +110,7 @@ export default function SalesReturnCreate() {
 
       {/* Step 1: Invoice Lookup */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-2 border-b border-slate-100 pb-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-2 border-b border-slate-100 pb-3">
           <i className="fas fa-search text-amber-600"></i> Step 1: Lookup Original Sales Invoice
         </h3>
 
@@ -120,12 +120,12 @@ export default function SalesReturnCreate() {
             value={invoiceLookupNo}
             onChange={(e) => setInvoiceLookupNo(e.target.value)}
             placeholder="Search by Customer Phone Number (e.g. 9876543210) or Invoice Number..."
-            className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-900 font-medium focus:border-amber-500 outline-none"
+            className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-900 font-normal focus:border-amber-500 outline-none"
           />
           <button
             type="submit"
             disabled={loading}
-            className="gold-btn px-5 py-2 rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+            className="gold-btn px-5 py-2 rounded-xl text-xs font-semibold shadow-sm cursor-pointer"
           >
             {loading ? 'Searching...' : 'Lookup Invoice'}
           </button>
@@ -134,7 +134,7 @@ export default function SalesReturnCreate() {
         {/* If multiple invoices matched by phone */}
         {matchedInvoices.length > 1 && (
           <div className="pt-2">
-            <span className="text-[11px] font-bold text-slate-500 block mb-1.5">
+            <span className="text-[11px] font-semibold text-slate-500 block mb-1.5">
               Multiple invoices found for this phone number. Select one:
             </span>
             <div className="flex flex-wrap gap-2">
@@ -143,7 +143,7 @@ export default function SalesReturnCreate() {
                   key={inv._id || inv.id}
                   type="button"
                   onClick={() => selectInvoiceForReturn(inv)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                     invoice?._id === inv._id
                       ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -162,17 +162,17 @@ export default function SalesReturnCreate() {
         <form onSubmit={handleSubmitReturn} className="space-y-6">
           {/* Step 2: Return Items */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-2 border-b border-slate-100 pb-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-2 border-b border-slate-100 pb-3">
               <i className="fas fa-boxes text-amber-600"></i> Step 2: Select Items to Return
             </h3>
 
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap justify-between items-center gap-3 text-xs">
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">Customer: </span>
-                <strong className="text-slate-900 font-bold">{invoice.customer_name}</strong>
+                <strong className="text-slate-900 font-semibold">{invoice.customer_name}</strong>
                 {invoice.customer_mobile && (
-                  <span className="ml-1 px-2.5 py-0.5 rounded-md bg-amber-100/70 text-amber-900 border border-amber-300 font-mono text-[11px] font-bold flex items-center gap-1">
-                    <i className="fas fa-phone-alt text-[9px]"></i> {invoice.customer_mobile}
+                  <span className="ml-1 px-2.5 py-0.5 rounded-md bg-amber-100/70 text-amber-900 border border-amber-300 font-mono text-[11px] font-semibold flex items-center gap-1">
+                    <i className="fas fa-phone-alt text-[10px]"></i> {invoice.customer_mobile}
                   </span>
                 )}
               </div>
@@ -185,7 +185,7 @@ export default function SalesReturnCreate() {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-600">
-                <thead className="bg-slate-50 uppercase text-[10px] text-slate-500 font-bold border-b border-slate-200">
+                <thead className="bg-slate-50 uppercase text-[10px] text-slate-500 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3">God Statue Item</th>
                     <th className="py-2.5 px-3 text-center w-28">Billed Qty</th>
@@ -197,10 +197,10 @@ export default function SalesReturnCreate() {
                 <tbody className="divide-y divide-slate-100 font-mono">
                   {returnItems.map((item, idx) => (
                     <tr key={idx}>
-                      <td className="py-2.5 px-3 font-sans font-bold text-slate-900">
+                      <td className="py-2.5 px-3 font-sans font-semibold text-slate-900">
                         {item.product_name}
                       </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-slate-700">
+                      <td className="py-2.5 px-3 text-center font-semibold text-slate-700">
                         {item.billed_qty}
                       </td>
                       <td className="py-2.5 px-3 text-center">
@@ -210,11 +210,11 @@ export default function SalesReturnCreate() {
                           max={item.billed_qty}
                           value={item.return_qty}
                           onChange={(e) => handleReturnQtyChange(idx, e.target.value)}
-                          className="w-20 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-center font-bold text-slate-900 outline-none"
+                          className="w-20 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-center font-normal text-slate-900 outline-none"
                         />
                       </td>
                       <td className="py-2.5 px-3 text-right">₹{item.unit_price.toFixed(2)}</td>
-                      <td className="py-2.5 px-3 text-right font-black text-rose-600">
+                      <td className="py-2.5 px-3 text-right font-semibold text-rose-600">
                         ₹{(item.return_qty * item.unit_price).toFixed(2)}
                       </td>
                     </tr>
@@ -226,13 +226,13 @@ export default function SalesReturnCreate() {
 
           {/* Step 3: Refund Settlement */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-2 border-b border-slate-100 pb-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-2 border-b border-slate-100 pb-3">
               <i className="fas fa-money-bill-wave text-amber-600"></i> Step 3: Refund Settlement
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Refund Settlement Mode</label>
+                <label className="block font-medium text-slate-700 mb-1">Refund Settlement Mode</label>
                 <select
                   value={refundMode}
                   onChange={(e) => setRefundMode(e.target.value)}
@@ -244,7 +244,7 @@ export default function SalesReturnCreate() {
                 </select>
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Reason for Return</label>
+                <label className="block font-medium text-slate-700 mb-1">Reason for Return</label>
                 <input
                   type="text"
                   value={reason}
@@ -256,8 +256,8 @@ export default function SalesReturnCreate() {
             </div>
 
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex justify-between items-center font-mono">
-              <span className="font-sans font-bold text-rose-900">Total Refund Payable:</span>
-              <span className="text-xl font-black text-rose-700">₹{totalRefund.toFixed(2)}</span>
+              <span className="font-sans font-semibold text-rose-900">Total Refund Payable:</span>
+              <span className="text-xl font-bold text-rose-700">₹{totalRefund.toFixed(2)}</span>
             </div>
           </div>
 
@@ -265,7 +265,7 @@ export default function SalesReturnCreate() {
             <button
               type="submit"
               disabled={loading || totalRefund <= 0}
-              className="gold-btn px-8 py-2.5 rounded-xl text-xs font-bold shadow-md flex items-center gap-2 cursor-pointer"
+              className="gold-btn px-8 py-2.5 rounded-xl text-xs font-semibold shadow-md flex items-center gap-2 cursor-pointer"
             >
               <i className="fas fa-check"></i> Process Return & Restock
             </button>

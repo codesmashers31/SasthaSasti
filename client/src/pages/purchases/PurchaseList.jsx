@@ -28,14 +28,14 @@ export default function PurchaseList() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Sourcing Purchases & Artisan Orders</h1>
+          <h1 className="text-xl font-bold text-slate-900">Sourcing Purchases & Artisan Orders</h1>
           <p className="text-xs text-slate-500">
             Record intake orders from sthapathis, auto-restock physical showroom inventory, and manage payables
           </p>
         </div>
         <Link
           to="/purchases/create"
-          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer"
         >
           <i className="fas fa-cart-plus"></i> New Sourcing Purchase
         </Link>
@@ -45,7 +45,7 @@ export default function PurchaseList() {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
               <tr>
                 <th className="py-3.5 px-4">Purchase No</th>
                 <th className="py-3.5 px-4">Date</th>
@@ -67,27 +67,27 @@ export default function PurchaseList() {
                 <tr>
                   <td colSpan="6" className="py-12 text-center text-slate-400">
                     <i className="fas fa-truck-loading text-3xl mb-2 text-slate-300 block"></i>
-                    <p className="font-bold text-slate-600 text-sm">No purchase records registered.</p>
+                    <p className="font-medium text-slate-600 text-sm">No purchase records registered.</p>
                   </td>
                 </tr>
               ) : (
                 purchases.map((p) => (
                   <tr key={p._id || p.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
                       {p.purchase_no}
                     </td>
                     <td className="py-3.5 px-4 text-slate-700">
                       {new Date(p.purchase_date || p.created_at).toLocaleDateString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-bold text-slate-900">
+                    <td className="py-3.5 px-4 font-semibold text-slate-900">
                       {p.supplier_name || 'Artisan Foundry'}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-black text-slate-900 text-sm">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900 text-sm">
                       ₹{parseFloat(p.grand_total || 0).toFixed(2)}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
                           p.status === 'received'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -120,10 +120,10 @@ export default function PurchaseList() {
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-2xl shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs">
+                <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-semibold text-xs">
                   <i className="fas fa-truck-loading"></i>
                 </span>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-semibold text-slate-900">
                   Purchase #{selectedPurchase.purchase_no}
                 </h3>
               </div>
@@ -139,15 +139,15 @@ export default function PurchaseList() {
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                 <div>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase">Sthapathi / Foundry</span>
-                  <p className="font-bold text-slate-900 text-sm">{selectedPurchase.supplier_name}</p>
+                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Sthapathi / Foundry</span>
+                  <p className="font-medium text-slate-900 text-sm">{selectedPurchase.supplier_name}</p>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase">Purchase Date</span>
-                  <p className="font-bold text-slate-900">
+                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Purchase Date</span>
+                  <p className="font-medium text-slate-900">
                     {new Date(selectedPurchase.purchase_date || selectedPurchase.created_at).toLocaleDateString('en-IN')}
                   </p>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700">
                     {(selectedPurchase.status || 'Received').toUpperCase()}
                   </span>
                 </div>
@@ -156,7 +156,7 @@ export default function PurchaseList() {
               {/* Items Table */}
               <div className="rounded-xl border border-slate-200 overflow-hidden">
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] border-b border-slate-200">
+                  <thead className="bg-slate-50 text-slate-500 font-semibold uppercase text-[10px] border-b border-slate-200">
                     <tr>
                       <th className="py-2.5 px-3">God Statue / Item</th>
                       <th className="py-2.5 px-3 text-center">Qty</th>
@@ -167,12 +167,12 @@ export default function PurchaseList() {
                   <tbody className="divide-y divide-slate-100 font-mono">
                     {(selectedPurchase.items || []).map((it, i) => (
                       <tr key={i}>
-                        <td className="py-2 px-3 font-sans font-bold text-slate-900">
+                        <td className="py-2 px-3 font-sans font-semibold text-slate-900">
                           {it.product_name || it.name}
                         </td>
                         <td className="py-2 px-3 text-center">{it.quantity}</td>
                         <td className="py-2 px-3 text-right">₹{parseFloat(it.unit_cost || it.unit_price || 0).toFixed(2)}</td>
-                        <td className="py-2 px-3 text-right font-bold">
+                        <td className="py-2 px-3 text-right font-semibold">
                           ₹{parseFloat(it.total || (it.quantity * (it.unit_cost || it.unit_price || 0))).toFixed(2)}
                         </td>
                       </tr>
@@ -182,8 +182,8 @@ export default function PurchaseList() {
               </div>
 
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex justify-between items-center font-mono">
-                <span className="font-sans font-bold uppercase text-slate-500">Grand Total:</span>
-                <span className="text-xl font-black text-slate-900">
+                <span className="font-sans font-semibold uppercase text-slate-500">Grand Total:</span>
+                <span className="text-xl font-bold text-slate-900">
                   ₹{parseFloat(selectedPurchase.grand_total || 0).toFixed(2)}
                 </span>
               </div>

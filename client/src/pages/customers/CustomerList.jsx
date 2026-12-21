@@ -94,7 +94,7 @@ export default function CustomerList() {
       {/* Header with Action */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Customer CRM & Ledgers</h1>
+          <h1 className="text-xl font-bold text-slate-900">Customer CRM & Ledgers</h1>
           <p className="text-xs text-slate-500">
             Manage retail buyers, wholesale clients, temple trusts, credit limits, and outstanding balances
           </p>
@@ -102,7 +102,7 @@ export default function CustomerList() {
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+          className="gold-btn px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-sm cursor-pointer"
         >
           <i className="fas fa-user-plus"></i> Add New Customer
         </button>
@@ -141,7 +141,7 @@ export default function CustomerList() {
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold px-4 py-2 rounded-xl text-xs transition-all shadow-sm cursor-pointer"
+              className="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-xl text-xs transition-all shadow-sm cursor-pointer"
             >
               <i className="fas fa-search mr-1"></i> Filter
             </button>
@@ -164,7 +164,7 @@ export default function CustomerList() {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
               <tr>
                 <th className="py-3.5 px-4">Customer</th>
                 <th className="py-3.5 px-4">Type & State</th>
@@ -192,13 +192,13 @@ export default function CustomerList() {
                 customers.map((c) => (
                   <tr key={c._id || c.id} className="hover:bg-slate-50 transition-colors">
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{c.name}</div>
+                      <div className="font-semibold text-slate-900">{c.name}</div>
                       <div className="text-[10px] text-amber-800 font-mono font-semibold">
                         {c.customer_code} {c.gst_number ? `• GST: ${c.gst_number}` : ''}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] uppercase font-bold border border-slate-200">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] uppercase font-semibold border border-slate-200">
                         {(c.customer_type || 'retail').replace('_', ' ')}
                       </span>
                       <div className="text-[10px] text-slate-400 mt-0.5">
@@ -206,16 +206,16 @@ export default function CustomerList() {
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="text-slate-900 font-mono font-bold">{c.mobile || '—'}</div>
+                      <div className="text-slate-900 font-mono font-semibold">{c.mobile || '—'}</div>
                       <div className="text-[10px] text-slate-400">{c.email || 'N/A'}</div>
                     </td>
                     <td className="py-3.5 px-4 font-mono">
                       {(parseFloat(c.outstanding_balance) || 0) > 0 ? (
-                        <span className="text-rose-600 font-black text-sm">
+                        <span className="text-rose-600 font-semibold text-sm">
                           ₹{parseFloat(c.outstanding_balance).toFixed(2)}
                         </span>
                       ) : (
-                        <span className="text-emerald-700 font-bold">₹0.00</span>
+                        <span className="text-emerald-700 font-semibold">₹0.00</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-500">
@@ -244,7 +244,7 @@ export default function CustomerList() {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-lg shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-semibold text-slate-900">
                 {editingCustomer ? 'Edit Customer' : 'Add New Customer'}
               </h3>
               <button
@@ -258,7 +258,7 @@ export default function CustomerList() {
 
             <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Full Name / Trust Name</label>
+                <label className="block font-medium text-slate-700 mb-1">Full Name / Trust Name</label>
                 <input
                   type="text"
                   value={formData.name}
@@ -270,7 +270,7 @@ export default function CustomerList() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Mobile Number (Optional)</label>
+                  <label className="block font-medium text-slate-700 mb-1">Mobile Number (Optional)</label>
                   <input
                     type="tel"
                     maxLength={10}
@@ -281,7 +281,7 @@ export default function CustomerList() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Customer Type</label>
+                  <label className="block font-medium text-slate-700 mb-1">Customer Type</label>
                   <select
                     value={formData.customer_type}
                     onChange={(e) => setFormData({ ...formData, customer_type: e.target.value })}
@@ -296,7 +296,7 @@ export default function CustomerList() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">GSTIN Number</label>
+                  <label className="block font-medium text-slate-700 mb-1">GSTIN Number</label>
                   <input
                     type="text"
                     value={formData.gst_number}
@@ -306,7 +306,7 @@ export default function CustomerList() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Credit Limit (₹)</label>
+                  <label className="block font-medium text-slate-700 mb-1">Credit Limit (₹)</label>
                   <input
                     type="number"
                     value={formData.credit_limit}
@@ -318,7 +318,7 @@ export default function CustomerList() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">City</label>
+                  <label className="block font-medium text-slate-700 mb-1">City</label>
                   <input
                     type="text"
                     value={formData.city}
@@ -327,7 +327,7 @@ export default function CustomerList() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">State</label>
+                  <label className="block font-medium text-slate-700 mb-1">State</label>
                   <input
                     type="text"
                     value={formData.state}
@@ -347,7 +347,7 @@ export default function CustomerList() {
                 </button>
                 <button
                   type="submit"
-                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  className="gold-btn px-6 py-2.5 rounded-xl text-xs font-semibold shadow-md cursor-pointer"
                 >
                   Save Customer
                 </button>

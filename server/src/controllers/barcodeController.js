@@ -4,19 +4,21 @@ import { getNextSequentialBarcode } from './productController.js';
 
 export const getBarcodeSettings = async (req, res) => {
   try {
-    const prefix = await Setting.findOne({ key: 'barcode_prefix' });
-    const separator = await Setting.findOne({ key: 'barcode_separator' });
-    const format = await Setting.findOne({ key: 'barcode_format' });
-    const stickerSize = await Setting.findOne({ key: 'barcode_sticker_size' });
+    const [settingsDocs, totalProducts, nextBarcode] = await Promise.all([
+      Setting.find({
+        key: { $in: ['barcode_prefix', 'barcode_separator', 'barcode_format', 'barcode_sticker_size'] },
+      }).lean(),
+      Product.countDocuments(),
+      getNextSequentialBarcode(),
+    ]);
 
-    const totalProducts = await Product.countDocuments();
-    const nextBarcode = await getNextSequentialBarcode();
+    const settingsMap = new Map(settingsDocs.map((s) => [s.key, s.value]));
 
     const config = {
-      prefix: prefix ? prefix.value : '',
-      separator: separator ? separator.value : '',
-      format: format ? format.value : 'numeric',
-      stickerSize: stickerSize ? stickerSize.value : '50x25',
+      prefix: settingsMap.get('barcode_prefix') ?? '',
+      separator: settingsMap.get('barcode_separator') ?? '',
+      format: settingsMap.get('barcode_format') || 'numeric',
+      stickerSize: settingsMap.get('barcode_sticker_size') || '50x25',
       totalProducts,
       nextBarcode,
     };
@@ -38,10 +40,12 @@ export const saveBarcodeSettings = async (req, res) => {
     const format = req.body.format || req.body.barcode_format || 'numeric';
     const stickerSize = req.body.stickerSize || req.body.barcode_sticker_size || '50x25';
 
-    await Setting.findOneAndUpdate({ key: 'barcode_prefix' }, { key: 'barcode_prefix', value: prefix, group: 'barcode' }, { upsert: true });
-    await Setting.findOneAndUpdate({ key: 'barcode_separator' }, { key: 'barcode_separator', value: separator, group: 'barcode' }, { upsert: true });
-    await Setting.findOneAndUpdate({ key: 'barcode_format' }, { key: 'barcode_format', value: format, group: 'barcode' }, { upsert: true });
-    await Setting.findOneAndUpdate({ key: 'barcode_sticker_size' }, { key: 'barcode_sticker_size', value: stickerSize, group: 'barcode' }, { upsert: true });
+    await Promise.all([
+      Setting.findOneAndUpdate({ key: 'barcode_prefix' }, { key: 'barcode_prefix', value: prefix, group: 'barcode' }, { upsert: true }),
+      Setting.findOneAndUpdate({ key: 'barcode_separator' }, { key: 'barcode_separator', value: separator, group: 'barcode' }, { upsert: true }),
+      Setting.findOneAndUpdate({ key: 'barcode_format' }, { key: 'barcode_format', value: format, group: 'barcode' }, { upsert: true }),
+      Setting.findOneAndUpdate({ key: 'barcode_sticker_size' }, { key: 'barcode_sticker_size', value: stickerSize, group: 'barcode' }, { upsert: true }),
+    ]);
 
     const nextBarcode = await getNextSequentialBarcode();
 

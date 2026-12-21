@@ -113,14 +113,14 @@ export default function PurchaseCreate() {
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Create Sourcing Purchase Order</h1>
+          <h1 className="text-xl font-bold text-slate-900">Create Sourcing Purchase Order</h1>
           <p className="text-xs text-slate-500">
             Record intake order from sthapathis. Completing will automatically increase live stock.
           </p>
         </div>
         <Link
           to="/purchases"
-          className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+          className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2 rounded-xl text-xs font-semibold shadow-sm cursor-pointer"
         >
           <i className="fas fa-arrow-left mr-1"></i> Back
         </Link>
@@ -131,7 +131,7 @@ export default function PurchaseCreate() {
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
                 Select Sthapathi / Foundry <span className="text-rose-500">*</span>
               </label>
               <select
@@ -149,7 +149,7 @@ export default function PurchaseCreate() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Purchase Date</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Purchase Date</label>
               <input
                 type="date"
                 value={purchaseDate}
@@ -158,7 +158,7 @@ export default function PurchaseCreate() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
@@ -174,11 +174,11 @@ export default function PurchaseCreate() {
         {/* Line Items Card */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Idol Line Items</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">Idol Line Items</h3>
             <button
               type="button"
               onClick={addRow}
-              className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold cursor-pointer"
             >
               <i className="fas fa-plus mr-1"></i> Add Row
             </button>
@@ -186,7 +186,7 @@ export default function PurchaseCreate() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 uppercase text-[10px] text-slate-500 font-bold border-b border-slate-200">
+              <thead className="bg-slate-50 uppercase text-[10px] text-slate-500 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="py-2.5 px-3">God Statue / Item</th>
                   <th className="py-2.5 px-3 text-center w-28">Qty</th>
@@ -219,7 +219,7 @@ export default function PurchaseCreate() {
                         min="1"
                         value={item.quantity}
                         onChange={(e) => handleQtyChange(idx, e.target.value)}
-                        className="w-20 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-center font-bold text-slate-900 outline-none"
+                        className="w-20 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-center font-normal text-slate-900 outline-none"
                       />
                     </td>
                     <td className="py-2 px-3 text-right">
@@ -228,10 +228,10 @@ export default function PurchaseCreate() {
                         step="0.01"
                         value={item.unit_cost}
                         onChange={(e) => handleCostChange(idx, e.target.value)}
-                        className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-right font-bold text-slate-900 outline-none"
+                        className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-xs text-right font-normal text-slate-900 outline-none"
                       />
                     </td>
-                    <td className="py-2 px-3 text-right font-bold text-slate-900">
+                    <td className="py-2 px-3 text-right font-semibold text-slate-900">
                       ₹{item.total.toFixed(2)}
                     </td>
                     <td className="py-2 px-3 text-right">
@@ -251,8 +251,8 @@ export default function PurchaseCreate() {
 
           {/* Grand Total */}
           <div className="pt-4 border-t border-slate-100 flex justify-between items-center text-xs font-mono">
-            <span className="text-slate-500 font-sans font-bold uppercase">Grand Total Amount:</span>
-            <span className="text-2xl font-black text-slate-900">₹{grandTotal.toFixed(2)}</span>
+            <span className="text-slate-500 font-sans font-semibold uppercase">Grand Total Amount:</span>
+            <span className="text-2xl font-bold text-slate-900">₹{grandTotal.toFixed(2)}</span>
           </div>
         </div>
 
@@ -260,7 +260,7 @@ export default function PurchaseCreate() {
           <button
             type="submit"
             disabled={loading}
-            className="gold-btn px-8 py-2.5 rounded-xl text-xs font-bold shadow-md flex items-center gap-2 cursor-pointer"
+            className="gold-btn px-8 py-2.5 rounded-xl text-xs font-semibold shadow-md flex items-center gap-2 cursor-pointer"
           >
             <i className="fas fa-check"></i> {loading ? 'Saving...' : 'Save Sourcing Order'}
           </button>
