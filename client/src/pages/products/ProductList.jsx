@@ -1824,7 +1824,6 @@ export default function ProductList() {
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-amber-100/60 text-amber-800 uppercase text-[10px] font-semibold border-b border-amber-200 tracking-wider">
                 <tr>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[180px]">Product</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[130px]">Category & Supplier</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[120px]">Added Date</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap min-w-[130px]">Stock</th>
@@ -1838,7 +1837,6 @@ export default function ProductList() {
                 {loading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i} className="animate-pulse border-b border-amber-50">
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-32 mb-1"></div><div className="h-3 bg-slate-100 rounded w-20"></div></td>
                       <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-24 mb-1"></div><div className="h-3 bg-slate-100 rounded w-16"></div></td>
                       <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-20"></div></td>
                       <td className="py-4 px-4"><div className="h-5 bg-slate-200 rounded-full w-16 mx-auto"></div></td>
@@ -1850,7 +1848,7 @@ export default function ProductList() {
                   ))
                 ) : filteredProducts.length === 0 ? (
                   <tr>
-                    <td colSpan="8" className="py-12 text-center text-amber-400">
+                    <td colSpan="7" className="py-12 text-center text-amber-400">
                       <i className="fas fa-box-open text-3xl mb-3 block text-amber-300"></i>
                       <p className="font-medium text-amber-600 text-sm">No products found</p>
                       <p className="text-xs mt-1">Click "Add Products Detail" to create your first entry.</p>
@@ -1869,11 +1867,6 @@ export default function ProductList() {
 
                     return (
                       <tr key={p._id || p.id} className="cv-row hover:bg-amber-50/30 transition-colors">
-                        <td className="py-3.5 px-4">
-                          <strong className="text-slate-900 font-semibold block text-sm">{p.name}</strong>
-                          <span className="font-mono text-[11px] text-amber-800 font-semibold">{p.sku || p.code}</span>
-                          <span className="font-mono text-[10px] text-slate-400 block">{p.barcode || '—'}</span>
-                        </td>
                         <td className="py-3.5 px-4">
                           <button
                             type="button"
