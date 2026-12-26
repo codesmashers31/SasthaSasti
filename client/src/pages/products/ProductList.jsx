@@ -2518,23 +2518,33 @@ export default function ProductList() {
                                 onKeyDown={(e) => {
                                   if (e.key === 'ArrowDown') {
                                     e.preventDefault();
+                                    e.stopPropagation();
                                     if (activeCatDropdownIdx !== idx) {
                                       setActiveCatDropdownIdx(idx);
                                       setCatHighlightIdx(filteredCats.length > 0 ? 0 : -1);
                                     } else if (filteredCats.length > 0) {
-                                      setCatHighlightIdx((prev) => (prev + 1) % filteredCats.length);
+                                      setCatHighlightIdx((prev) => {
+                                        const cur = prev >= 0 && prev < filteredCats.length ? prev : -1;
+                                        return (cur + 1) % filteredCats.length;
+                                      });
                                     }
                                   } else if (e.key === 'ArrowUp') {
                                     e.preventDefault();
-                                    if (activeCatDropdownIdx === idx && filteredCats.length > 0) {
+                                    e.stopPropagation();
+                                    if (activeCatDropdownIdx !== idx) {
+                                      setActiveCatDropdownIdx(idx);
+                                      setCatHighlightIdx(filteredCats.length > 0 ? filteredCats.length - 1 : -1);
+                                    } else if (filteredCats.length > 0) {
                                       setCatHighlightIdx((prev) =>
-                                        prev <= 0 ? filteredCats.length - 1 : prev - 1
+                                        prev <= 0 || prev >= filteredCats.length ? filteredCats.length - 1 : prev - 1
                                       );
                                     }
                                   } else if (e.key === 'Enter' && activeCatDropdownIdx === idx) {
-                                    if (catHighlightIdx >= 0 && filteredCats[catHighlightIdx]) {
+                                    const safeIdx = catHighlightIdx >= 0 && catHighlightIdx < filteredCats.length ? catHighlightIdx : 0;
+                                    if (filteredCats[safeIdx]) {
                                       e.preventDefault();
-                                      handleProductRowChange(idx, 'category', filteredCats[catHighlightIdx].name);
+                                      e.stopPropagation();
+                                      handleProductRowChange(idx, 'category', filteredCats[safeIdx].name);
                                       setActiveCatDropdownIdx(null);
                                       setCatHighlightIdx(-1);
                                     }
@@ -2556,12 +2566,16 @@ export default function ProductList() {
                                 type="button"
                                 tabIndex={-1}
                                 onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                  setActiveCatDropdownIdx((prev) => {
-                                    const next = prev === idx ? null : idx;
-                                    setCatHighlightIdx(next !== null && filteredCats.length > 0 ? 0 : -1);
-                                    return next;
-                                  });
+                                onClick={(e) => {
+                                  const isOpen = activeCatDropdownIdx === idx;
+                                  if (isOpen) {
+                                    setActiveCatDropdownIdx(null);
+                                    setCatHighlightIdx(-1);
+                                  } else {
+                                    setActiveCatDropdownIdx(idx);
+                                    setCatHighlightIdx(filteredCats.length > 0 ? 0 : -1);
+                                    e.currentTarget.previousElementSibling?.focus();
+                                  }
                                 }}
                                 className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
                                 title="Show categories"
@@ -2657,23 +2671,33 @@ export default function ProductList() {
                                 onKeyDown={(e) => {
                                   if (e.key === 'ArrowDown') {
                                     e.preventDefault();
+                                    e.stopPropagation();
                                     if (activeSubcatDropdownIdx !== idx) {
                                       setActiveSubcatDropdownIdx(idx);
                                       setSubcatHighlightIdx(filteredSubcats.length > 0 ? 0 : -1);
                                     } else if (filteredSubcats.length > 0) {
-                                      setSubcatHighlightIdx((prev) => (prev + 1) % filteredSubcats.length);
+                                      setSubcatHighlightIdx((prev) => {
+                                        const cur = prev >= 0 && prev < filteredSubcats.length ? prev : -1;
+                                        return (cur + 1) % filteredSubcats.length;
+                                      });
                                     }
                                   } else if (e.key === 'ArrowUp') {
                                     e.preventDefault();
-                                    if (activeSubcatDropdownIdx === idx && filteredSubcats.length > 0) {
+                                    e.stopPropagation();
+                                    if (activeSubcatDropdownIdx !== idx) {
+                                      setActiveSubcatDropdownIdx(idx);
+                                      setSubcatHighlightIdx(filteredSubcats.length > 0 ? filteredSubcats.length - 1 : -1);
+                                    } else if (filteredSubcats.length > 0) {
                                       setSubcatHighlightIdx((prev) =>
-                                        prev <= 0 ? filteredSubcats.length - 1 : prev - 1
+                                        prev <= 0 || prev >= filteredSubcats.length ? filteredSubcats.length - 1 : prev - 1
                                       );
                                     }
                                   } else if (e.key === 'Enter' && activeSubcatDropdownIdx === idx) {
-                                    if (subcatHighlightIdx >= 0 && filteredSubcats[subcatHighlightIdx]) {
+                                    const safeIdx = subcatHighlightIdx >= 0 && subcatHighlightIdx < filteredSubcats.length ? subcatHighlightIdx : 0;
+                                    if (filteredSubcats[safeIdx]) {
                                       e.preventDefault();
-                                      handleProductRowChange(idx, 'subcategory', filteredSubcats[subcatHighlightIdx].name);
+                                      e.stopPropagation();
+                                      handleProductRowChange(idx, 'subcategory', filteredSubcats[safeIdx].name);
                                       setActiveSubcatDropdownIdx(null);
                                       setSubcatHighlightIdx(-1);
                                     }
@@ -2695,12 +2719,16 @@ export default function ProductList() {
                                 type="button"
                                 tabIndex={-1}
                                 onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                  setActiveSubcatDropdownIdx((prev) => {
-                                    const next = prev === idx ? null : idx;
-                                    setSubcatHighlightIdx(next !== null && filteredSubcats.length > 0 ? 0 : -1);
-                                    return next;
-                                  });
+                                onClick={(e) => {
+                                  const isOpen = activeSubcatDropdownIdx === idx;
+                                  if (isOpen) {
+                                    setActiveSubcatDropdownIdx(null);
+                                    setSubcatHighlightIdx(-1);
+                                  } else {
+                                    setActiveSubcatDropdownIdx(idx);
+                                    setSubcatHighlightIdx(filteredSubcats.length > 0 ? 0 : -1);
+                                    e.currentTarget.previousElementSibling?.focus();
+                                  }
                                 }}
                                 className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
                                 title="Show subcategories"
