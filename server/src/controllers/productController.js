@@ -132,6 +132,9 @@ export const searchForPos = async (req, res) => {
     }
 
     const products = await Product.find(filter)
+      .select(
+        '_id legacyId sku code barcode name god_name category_id category_name subcategory_id subcategory_name material selling_price purchase_price piece_rate mrp gst_percent current_stock min_stock_alert status'
+      )
       .sort({ createdAt: -1 })
       .limit(100)
       .lean();
@@ -499,9 +502,13 @@ export const saveProductDetail = async (req, res) => {
         const targetPieceRate = Math.round(pieceRate * 100);
         const targetSellingPrice = Math.round(sellingPrice * 100);
 
+        const targetBarcode = String(barcode || '').trim();
         existingProd = candidates.find((p) => {
           const pRate = Math.round((parseFloat(p.piece_rate) || 0) * 100);
           const pSell = Math.round((parseFloat(p.selling_price) || 0) * 100);
+          const pBarcode = String(p.barcode || '').trim();
+          // Never group products with different barcodes
+          if (targetBarcode !== pBarcode) return false;
           return pRate === targetPieceRate && pSell === targetSellingPrice;
         }) || null;
       }

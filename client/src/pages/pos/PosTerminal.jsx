@@ -120,6 +120,7 @@ export default function PosTerminal() {
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [loading, setLoading] = useState(() => readSwrCache('sastha_pos_catalog') === null);
+  const [isSearching, setIsSearching] = useState(false);
   const searchDebounceRef = useRef(null);
   const searchReqIdRef = useRef(0);
 
@@ -259,13 +260,11 @@ export default function PosTerminal() {
       if (prodRes && prodRes.data) {
         setProducts(prodRes.data);
         writeSwrCache('sastha_pos_catalog', prodRes.data);
-        try { localStorage.setItem('sastha_pos_catalog', JSON.stringify(prodRes.data)); } catch {}
       }
       if (catRes && catRes.data) {
         setCategories(catRes.data);
         writeSwrCache('categories', catRes.data);
         writeSwrCache('sastha_pos_categories', catRes.data);
-        try { localStorage.setItem('sastha_pos_categories', JSON.stringify(catRes.data)); } catch {}
       }
     } catch (err) {
       console.error('Error loading POS catalog:', err);
@@ -301,6 +300,7 @@ export default function PosTerminal() {
     // Debounce remote query so rapid typing never hammers the server;
     // visibleProducts useMemo handles instant 0ms client-side filtering immediately.
     const reqId = ++searchReqIdRef.current;
+    setIsSearching(true);
     searchDebounceRef.current = setTimeout(async () => {
       try {
         const resolvedCatId = catId === 'all' || !catId ? '' : catId;
@@ -311,6 +311,10 @@ export default function PosTerminal() {
         }
       } catch (err) {
         console.error(err);
+      } finally {
+        if (reqId === searchReqIdRef.current) {
+          setIsSearching(false);
+        }
       }
     }, query ? 250 : 0);
   };
@@ -1036,7 +1040,7 @@ export default function PosTerminal() {
           id="pos-product-grid"
           className="flex-1 overflow-y-auto pt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 pr-1 content-start pb-4"
         >
-          {loading ? (
+          {loading || isSearching ? (
             Array.from({ length: 9 }).map((_, i) => (
               <div
                 key={i}
