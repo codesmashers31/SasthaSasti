@@ -471,17 +471,22 @@ export default function ProductList() {
     setShowProductModal(true);
 
     // Sync exact sequential barcode from server in the background
-    api.get('/products/next-barcode')
+    api.get('/products/next-barcode', { skipCache: true })
       .then((res) => {
-        if (res?.nextBarcode && res.nextBarcode !== localNextBc) {
-          setProductDetailForm((prev) => {
-            if (!prev.products?.length) return prev;
-            const first = prev.products[0];
-            if (first.barcode && first.barcode !== localNextBc) return prev;
-            const nextProducts = [...prev.products];
-            nextProducts[0] = { ...first, barcode: res.nextBarcode };
-            return { ...prev, products: nextProducts };
-          });
+        if (res?.nextBarcode) {
+          try {
+            localStorage.setItem('sastha_last_next_barcode', res.nextBarcode);
+          } catch {}
+          if (res.nextBarcode !== localNextBc) {
+            setProductDetailForm((prev) => {
+              if (!prev.products?.length) return prev;
+              const first = prev.products[0];
+              if (first.barcode && first.barcode !== localNextBc) return prev;
+              const nextProducts = [...prev.products];
+              nextProducts[0] = { ...first, barcode: res.nextBarcode };
+              return { ...prev, products: nextProducts };
+            });
+          }
         }
       })
       .catch(() => {});

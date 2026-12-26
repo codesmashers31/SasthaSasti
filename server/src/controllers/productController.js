@@ -145,12 +145,25 @@ export const searchForPos = async (req, res) => {
   }
 };
 
+let _barcodeSettingsCache = { data: null, expiresAt: 0 };
+
 export const getNextSequentialBarcode = async () => {
+  const now = Date.now();
+  const settingsPromise =
+    _barcodeSettingsCache.data && now < _barcodeSettingsCache.expiresAt
+      ? Promise.resolve(_barcodeSettingsCache.data)
+      : Setting.find({
+          key: { $in: ['barcode_format', 'barcode_prefix', 'barcode_separator'] },
+        })
+          .lean()
+          .then((docs) => {
+            _barcodeSettingsCache = { data: docs, expiresAt: now + 60_000 };
+            return docs;
+          });
+
   const [products, settingsDocs] = await Promise.all([
-    Product.find({}, 'barcode legacyId').lean(),
-    Setting.find({
-      key: { $in: ['barcode_format', 'barcode_prefix', 'barcode_separator'] },
-    }).lean(),
+    Product.find({ barcode: { $exists: true, $ne: '' } }, { barcode: 1, _id: 0 }).lean(),
+    settingsPromise,
   ]);
 
   let maxNum = 0;
