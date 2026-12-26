@@ -527,7 +527,6 @@ export default function PosTerminal() {
     clearCart();
     setCustomerMobile('');
     setCustomerName('');
-    alert('Bill has been held successfully.');
   };
 
   const resumeHeldBill = (bill) => {

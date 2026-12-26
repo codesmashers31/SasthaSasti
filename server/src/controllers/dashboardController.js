@@ -30,7 +30,7 @@ export const getDashboardStats = async (req, res) => {
         .select('grand_total tax_total invoice_date createdAt sales_mode payment_method items.product_name items.quantity items.total_amount items.unit_price')
         .lean(),
       Product.find({ status: 'active' })
-        .select('_id sku name current_stock selling_price purchase_price min_stock_alert material')
+        .select('_id sku name current_stock selling_price purchase_price piece_rate min_stock_alert material')
         .lean(),
       Account.find({ status: 'active' })
         .select('type current_balance')
@@ -103,11 +103,15 @@ export const getDashboardStats = async (req, res) => {
     products.forEach(p => {
       const stock = Number(p.current_stock) || 0;
       const sPrice = Number(p.selling_price) || 0;
-      const pPrice = Number(p.purchase_price) || (sPrice * 0.7);
+      const pieceRate = Number(p.piece_rate) || 0;
+      const pPrice = Number(p.purchase_price) || 0;
 
       totalStockUnits += stock;
       stockValuationRetail += (stock * sPrice);
-      productSourcingInvestment += (stock * pPrice);
+      // piece_rate is per-unit cost; purchase_price is already the total batch cost
+      productSourcingInvestment += pieceRate > 0
+        ? (stock * pieceRate)
+        : (pPrice > 0 ? pPrice : (stock * sPrice * 0.7));
 
       if (stock <= (p.min_stock_alert || 5)) {
         lowStockProducts.push({

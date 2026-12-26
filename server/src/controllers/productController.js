@@ -463,7 +463,10 @@ export const saveProductDetail = async (req, res) => {
       const gst = parseFloat(item.gst !== undefined && item.gst !== '' ? item.gst : (item.gst_percent !== undefined && item.gst_percent !== '' ? item.gst_percent : (prod_gst !== undefined && prod_gst !== '' ? prod_gst : 0)));
       const barcode = item.barcode && String(item.barcode).trim() ? String(item.barcode).trim() : await getNextSequentialBarcode();
 
-      // Check if product already exists for this supplier or editing
+      // Look up an existing product when explicitly editing, or when adding an
+      // identical product (same supplier, name, category, subcategory, and price).
+      // Products with a different amount (piece_rate / selling_price) are kept separate.
+      const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       let existingProd = null;
       if (req.body.editing_product_id) {
         existingProd = await Product.findById(req.body.editing_product_id);
@@ -472,12 +475,35 @@ export const saveProductDetail = async (req, res) => {
         existingProd = await Product.findById(item.product_id);
       }
       if (!existingProd && !itemIsEdit) {
-        existingProd = await Product.findOne({
-          $or: [
-            { supplier_id: supplier.legacyId, name: { $regex: new RegExp(`^${pName}$`, 'i') } },
-            { supplier_name: supplier.name, name: { $regex: new RegExp(`^${pName}$`, 'i') } },
-          ]
+        const supplierConditions = [];
+        if (supplier.legacyId !== undefined && supplier.legacyId !== null) {
+          supplierConditions.push({ supplier_id: supplier.legacyId });
+        }
+        supplierConditions.push({ supplier_id: supplier._id });
+        if (supplier.name) {
+          supplierConditions.push({ supplier_name: new RegExp(`^${escapeRegex(supplier.name)}$`, 'i') });
+        }
+
+        const catRegex = new RegExp(`^${escapeRegex(category.name)}$`, 'i');
+        const subcatMatch = subcategory
+          ? new RegExp(`^${escapeRegex(subcategory.name)}$`, 'i')
+          : { $in: ['', null] };
+
+        const candidates = await Product.find({
+          $or: supplierConditions,
+          name: new RegExp(`^${escapeRegex(pName)}$`, 'i'),
+          category_name: catRegex,
+          subcategory_name: subcatMatch,
         });
+
+        const targetPieceRate = Math.round(pieceRate * 100);
+        const targetSellingPrice = Math.round(sellingPrice * 100);
+
+        existingProd = candidates.find((p) => {
+          const pRate = Math.round((parseFloat(p.piece_rate) || 0) * 100);
+          const pSell = Math.round((parseFloat(p.selling_price) || 0) * 100);
+          return pRate === targetPieceRate && pSell === targetSellingPrice;
+        }) || null;
       }
 
       if (existingProd) {
@@ -513,7 +539,7 @@ export const saveProductDetail = async (req, res) => {
         existingProd.margin_percentage = margin;
         existingProd.selling_price = sellingPrice;
         existingProd.gst_percent = gst;
-        if (barcode) {
+        if (barcode && (itemIsEdit || !existingProd.barcode)) {
           existingProd.barcode = barcode;
         }
         existingProd.status = newStock > 0 ? 'active' : 'out_of_stock';

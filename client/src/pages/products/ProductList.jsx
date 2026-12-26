@@ -765,7 +765,7 @@ export default function ProductList() {
       showToast('success', (res && res.message) || 'Product(s) saved successfully!');
       setShowProductModal(false);
       setEditingProductId(null);
-      fetchInitialData();
+      fetchInitialData(true);
     } catch (err) {
       console.error('Save product details error:', err);
       showToast('error', err.message || 'Failed to save product details');
