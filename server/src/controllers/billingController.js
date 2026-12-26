@@ -36,16 +36,44 @@ export const checkout = async (req, res) => {
 
     const isMongoId = (id) => typeof id === 'string' && id.length === 24 && /^[0-9a-fA-F]{24}$/.test(id);
 
-    if (customer_id) {
-      if (isMongoId(customer_id)) {
-        customerDoc = await Customer.findById(customer_id);
-      } else if (!isNaN(customer_id)) {
-        customerDoc = await Customer.findOne({ legacyId: Number(customer_id) });
-      }
-    } else if (finalCustomerMobile) {
-      customerDoc = await Customer.findOne({ mobile: finalCustomerMobile });
-    }
+    // Parallelize customer lookup, invoice count, settings, and product lookups in 1 round-trip
+    const customerQuery = customer_id
+      ? (isMongoId(customer_id)
+          ? Customer.findById(customer_id)
+          : (!isNaN(customer_id) ? Customer.findOne({ legacyId: Number(customer_id) }) : Promise.resolve(null)))
+      : (finalCustomerMobile ? Customer.findOne({ mobile: finalCustomerMobile }) : Promise.resolve(null));
 
+    const productLookups = items.map((item) => {
+      const itemId = item.product_id || item.id || item._id;
+      if (itemId && isMongoId(String(itemId))) {
+        return Product.findById(itemId).lean();
+      }
+      if (itemId && !isNaN(itemId)) {
+        return Product.findOne({ legacyId: Number(itemId) }).lean();
+      }
+      if (item.sku || item.code || item.barcode) {
+        return Product.findOne({
+          $or: [
+            { sku: item.sku || item.code },
+            { barcode: item.barcode || item.code || item.sku },
+          ]
+        }).lean();
+      }
+      return Promise.resolve(null);
+    });
+
+    const [foundCustomer, count, settingDocs, foundProducts] = await Promise.all([
+      customerQuery,
+      Invoice.countDocuments(),
+      Setting.find({
+        key: { $in: ['invoice_prefix', 'company_name', 'whatsapp_meta_token', 'whatsapp_phone_number_id'] }
+      }).lean(),
+      Promise.all(productLookups),
+    ]);
+
+    const settingsMap = new Map(settingDocs.map((s) => [s.key, s.value]));
+
+    customerDoc = foundCustomer;
     if (!customerDoc) {
       const custCount = await Customer.countDocuments();
       const custCode = `CUST-${String(custCount + 1).padStart(4, '0')}`;
@@ -59,9 +87,7 @@ export const checkout = async (req, res) => {
     }
 
     // Generate Invoice Number
-    const count = await Invoice.countDocuments();
-    const prefixDoc = await Setting.findOne({ key: 'invoice_prefix' });
-    const rawPrefix = prefixDoc?.value?.trim();
+    const rawPrefix = settingsMap.get('invoice_prefix')?.trim();
     const prefix = (rawPrefix && rawPrefix !== 'DIVYA') ? rawPrefix : 'SS';
     const invoiceNo = `${prefix}-${1000 + count + 1}`;
     const today = new Date().toISOString().slice(0, 10);
@@ -71,25 +97,14 @@ export const checkout = async (req, res) => {
     let itemDiscountTotal = 0;
     let taxTotal = 0;
     const validatedItems = [];
+    const productBulkOps = [];
+    const inventoryLogs = [];
 
     const hasBillGst = (bill_gst_percent !== null && bill_gst_percent !== '' && !isNaN(bill_gst_percent));
 
-    for (const item of items) {
-      let prod = null;
-      const itemId = item.product_id || item.id || item._id;
-      if (itemId && isMongoId(itemId)) {
-        prod = await Product.findById(itemId);
-      } else if (itemId && !isNaN(itemId)) {
-        prod = await Product.findOne({ legacyId: Number(itemId) });
-      } else if (item.sku || item.code || item.barcode) {
-        prod = await Product.findOne({
-          $or: [
-            { sku: item.sku || item.code },
-            { barcode: item.barcode || item.code || item.sku },
-          ]
-        });
-      }
-
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const prod = foundProducts[i];
       if (!prod) continue;
 
       const qty = parseInt(item.quantity) || 1;
@@ -133,18 +148,21 @@ export const checkout = async (req, res) => {
         total_amount: itemTotal,
       });
 
-      // Stock deduction & ledger
-      const prevStock = prod.current_stock;
-      prod.current_stock = Math.max(0, prod.current_stock - qty);
-      await prod.save();
-
-      await InventoryTransaction.create({
+      const prevStock = Number(prod.current_stock) || 0;
+      const newStock = Math.max(0, prevStock - qty);
+      productBulkOps.push({
+        updateOne: {
+          filter: { _id: prod._id },
+          update: { $set: { current_stock: newStock } },
+        },
+      });
+      inventoryLogs.push({
         product_id: prod.legacyId || prod._id,
         product_name: prod.name,
         transaction_type: 'sale',
         quantity: -qty,
         previous_stock: prevStock,
-        new_stock: prod.current_stock,
+        new_stock: newStock,
         reference_type: 'invoice',
         reference_no: invoiceNo,
         notes: `POS Sale invoice #${invoiceNo}`,
@@ -177,138 +195,158 @@ export const checkout = async (req, res) => {
     const balanceAmount = Math.max(0, Math.round((grandTotal - actualPaid) * 100) / 100);
     const paymentStatus = balanceAmount === 0 ? 'paid' : (actualPaid > 0 ? 'partial' : 'unpaid');
 
-    const invoice = await Invoice.create({
-      invoice_no: invoiceNo,
-      invoice_date: today,
-      invoice_time: nowTime,
-      customer_id: customerDoc.legacyId || customerDoc._id,
-      customer_name: customerDoc.name,
-      customer_mobile: customerDoc.mobile,
-      customer_type: customerDoc.customer_type,
-      subtotal,
-      item_discount_total: itemDiscountTotal,
-      overall_discount_percent: finalDiscountPercent,
-      overall_discount_amount: finalDiscountAmount,
-      taxable_amount: netSubtotalForDisc - finalDiscountAmount,
-      tax_total: taxTotal,
-      round_off: roundOff,
-      grand_total: grandTotal,
-      paid_amount: actualPaid,
-      tendered_amount: tenderedAmount,
-      change_amount: changeAmount,
-      balance_amount: balanceAmount,
-      payment_status: paymentStatus,
-      payment_method,
-      account_id: account_id || 1,
-      notes,
-      status: 'completed',
-      created_by: req.user ? req.user.legacyId || 1 : 1,
-      created_by_name: (req.user && req.user.name) ? req.user.name : 'Anonymous User',
-      items: validatedItems,
-    });
-
-    // Account transaction & Payment recording if paid > 0
-    if (actualPaid > 0) {
-      let account = null;
-      if (account_id && isMongoId(account_id)) {
-        account = await Account.findById(account_id);
-      } else if (account_id && !isNaN(account_id)) {
-        account = await Account.findOne({ legacyId: Number(account_id) });
-      }
-      if (!account) {
-        account = await Account.findOne({ type: payment_method === 'cash' ? 'cash' : 'bank' });
-      }
-
-      if (account) {
-        account.current_balance = (Number(account.current_balance) || 0) + actualPaid;
-        await account.save();
-
-        await AccountTransaction.create({
-          account_id: account.legacyId || account._id,
-          account_name: account.name,
-          transaction_type: 'debit',
-          amount: actualPaid,
-          balance_after: account.current_balance,
-          reference_type: 'invoice',
-          reference_no: invoiceNo,
-          description: `Sales receipt ${invoiceNo} (${customerDoc.name})`,
-          transaction_date: today,
-          created_by: req.user ? req.user.legacyId || 1 : 1,
-        });
-      }
-
-      await Payment.create({
-        payment_no: `PAY-${Date.now().toString().slice(-6)}`,
-        payment_type: 'customer',
+    // Save invoice, deduct all stock in 1 bulkWrite, and update customer balance in parallel
+    const coreWrites = [
+      Invoice.create({
+        invoice_no: invoiceNo,
+        invoice_date: today,
+        invoice_time: nowTime,
         customer_id: customerDoc.legacyId || customerDoc._id,
-        invoice_id: invoice._id,
-        account_id: account ? account.legacyId || account._id : 1,
-        amount: actualPaid,
+        customer_name: customerDoc.name,
+        customer_mobile: customerDoc.mobile,
+        customer_type: customerDoc.customer_type,
+        subtotal,
+        item_discount_total: itemDiscountTotal,
+        overall_discount_percent: finalDiscountPercent,
+        overall_discount_amount: finalDiscountAmount,
+        taxable_amount: netSubtotalForDisc - finalDiscountAmount,
+        tax_total: taxTotal,
+        round_off: roundOff,
+        grand_total: grandTotal,
+        paid_amount: actualPaid,
+        tendered_amount: tenderedAmount,
+        change_amount: changeAmount,
+        balance_amount: balanceAmount,
+        payment_status: paymentStatus,
         payment_method,
-        payment_date: today,
-        notes: `POS receipt for ${invoiceNo}`,
+        account_id: account_id || 1,
+        notes,
+        status: 'completed',
         created_by: req.user ? req.user.legacyId || 1 : 1,
-      });
-    }
+        created_by_name: (req.user && req.user.name) ? req.user.name : 'Anonymous User',
+        items: validatedItems,
+      }),
+      productBulkOps.length ? Product.bulkWrite(productBulkOps) : Promise.resolve(),
+    ];
 
-    // Customer balance update if credit / outstanding balance
     if (balanceAmount > 0) {
       customerDoc.current_balance = (customerDoc.current_balance || 0) + balanceAmount;
-      await customerDoc.save();
+      coreWrites.push(customerDoc.save());
     }
 
-    // WhatsApp Message URL & Meta Cloud API Direct Sending
+    const [invoice] = await Promise.all(coreWrites);
+
+    // Build WhatsApp URL synchronously using already-fetched settings
     const cleanPhone = (customerDoc.mobile || '').replace(/\D/g, '');
     let whatsappUrl = null;
-    let metaSent = false;
+    const rawCompany = settingsMap.get('company_name')?.trim();
+    const companyName = (rawCompany && !rawCompany.toLowerCase().includes('divya'))
+      ? rawCompany
+      : 'Sastha Sasti Enterprises';
+    let formattedPhone = null;
+    let waMessage = null;
+
     if (cleanPhone && cleanPhone.length >= 10) {
-      const companyDoc = await Setting.findOne({ key: 'company_name' });
-      const rawCompany = companyDoc?.value?.trim();
-      const companyName = (rawCompany && !rawCompany.toLowerCase().includes('divya'))
-        ? rawCompany
-        : 'Sastha Sasti Enterprises';
-
-      const formattedPhone = cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone.slice(-10)}`;
-      const message = `🙏 *${companyName}*\nThank you for your purchase, *${customerDoc.name}*!\n\n🧾 *Invoice:* ${invoiceNo}\n📅 *Date:* ${today}\n💰 *Total Amount:* ₹${grandTotal.toLocaleString('en-IN')}\n💵 *Paid:* ₹${actualPaid.toLocaleString('en-IN')}\n${changeAmount > 0 ? `🔄 *Change Returned:* ₹${changeAmount.toLocaleString('en-IN')}\n` : ''}${balanceAmount > 0 ? `⚠️ *Due Balance:* ₹${balanceAmount.toLocaleString('en-IN')}\n` : ''}\nThank you for choosing ${companyName}! ✨`;
-      whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
-
-      // Attempt direct Meta WhatsApp Cloud API sending if token configured
-      const metaTokenDoc = await Setting.findOne({ key: 'whatsapp_meta_token' });
-      const metaPhoneDoc = await Setting.findOne({ key: 'whatsapp_phone_number_id' });
-      const metaToken = process.env.META_WHATSAPP_TOKEN || metaTokenDoc?.value?.trim();
-      const metaPhoneId = process.env.META_WHATSAPP_PHONE_NUMBER_ID || metaPhoneDoc?.value?.trim();
-
-      if (metaToken && metaPhoneId) {
-        try {
-          const metaRes = await fetch(`https://graph.facebook.com/v19.0/${metaPhoneId}/messages`, {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${metaToken}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              messaging_product: 'whatsapp',
-              to: formattedPhone,
-              type: 'text',
-              text: { preview_url: false, body: message }
-            })
-          });
-          const metaData = await metaRes.json();
-          if (metaData && !metaData.error) metaSent = true;
-        } catch (e) {
-          console.error('Meta WhatsApp Cloud API error:', e.message);
-        }
-      }
+      formattedPhone = cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone.slice(-10)}`;
+      waMessage = `🙏 *${companyName}*\nThank you for your purchase, *${customerDoc.name}*!\n\n🧾 *Invoice:* ${invoiceNo}\n📅 *Date:* ${today}\n💰 *Total Amount:* ₹${grandTotal.toLocaleString('en-IN')}\n💵 *Paid:* ₹${actualPaid.toLocaleString('en-IN')}\n${changeAmount > 0 ? `🔄 *Change Returned:* ₹${changeAmount.toLocaleString('en-IN')}\n` : ''}${balanceAmount > 0 ? `⚠️ *Due Balance:* ₹${balanceAmount.toLocaleString('en-IN')}\n` : ''}\nThank you for choosing ${companyName}! ✨`;
+      whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(waMessage)}`;
     }
 
-    await ActivityLog.create({
-      user_id: req.user ? req.user.legacyId || 1 : 1,
-      user_name: req.user ? req.user.name : 'Billing Staff',
-      action: 'create',
-      module: 'billing',
-      reference_code: invoiceNo,
-      description: `Generated POS bill ${invoiceNo} for ₹${grandTotal} (${customerDoc.name})`,
+    // Respond immediately — run non-blocking ledger/audit/WhatsApp API calls in background
+    const userId = req.user ? req.user.legacyId || 1 : 1;
+    const userName = req.user ? req.user.name : 'Billing Staff';
+
+    setImmediate(async () => {
+      try {
+        const bgTasks = [];
+
+        if (inventoryLogs.length) {
+          bgTasks.push(InventoryTransaction.insertMany(inventoryLogs, { ordered: false }));
+        }
+
+        if (actualPaid > 0) {
+          const accountQuery = account_id && isMongoId(String(account_id))
+            ? Account.findById(account_id)
+            : (account_id && !isNaN(account_id)
+                ? Account.findOne({ legacyId: Number(account_id) })
+                : Promise.resolve(null));
+
+          bgTasks.push(
+            accountQuery
+              .then((acc) => acc || Account.findOne({ type: payment_method === 'cash' ? 'cash' : 'bank' }))
+              .then(async (account) => {
+                if (account) {
+                  account.current_balance = (Number(account.current_balance) || 0) + actualPaid;
+                  await account.save();
+                  await AccountTransaction.create({
+                    account_id: account.legacyId || account._id,
+                    account_name: account.name,
+                    transaction_type: 'debit',
+                    amount: actualPaid,
+                    balance_after: account.current_balance,
+                    reference_type: 'invoice',
+                    reference_no: invoiceNo,
+                    description: `Sales receipt ${invoiceNo} (${customerDoc.name})`,
+                    transaction_date: today,
+                    created_by: userId,
+                  });
+                }
+                await Payment.create({
+                  payment_no: `PAY-${Date.now().toString().slice(-6)}`,
+                  payment_type: 'customer',
+                  customer_id: customerDoc.legacyId || customerDoc._id,
+                  invoice_id: invoice._id,
+                  account_id: account ? account.legacyId || account._id : 1,
+                  amount: actualPaid,
+                  payment_method,
+                  payment_date: today,
+                  notes: `POS receipt for ${invoiceNo}`,
+                  created_by: userId,
+                });
+              })
+          );
+        }
+
+        bgTasks.push(
+          ActivityLog.create({
+            user_id: userId,
+            user_name: userName,
+            action: 'create',
+            module: 'billing',
+            reference_code: invoiceNo,
+            description: `Generated POS bill ${invoiceNo} for ₹${grandTotal} (${customerDoc.name})`,
+          })
+        );
+
+        if (formattedPhone && waMessage) {
+          const metaToken = process.env.META_WHATSAPP_TOKEN || settingsMap.get('whatsapp_meta_token')?.trim();
+          const metaPhoneId = process.env.META_WHATSAPP_PHONE_NUMBER_ID || settingsMap.get('whatsapp_phone_number_id')?.trim();
+          if (metaToken && metaPhoneId) {
+            bgTasks.push(
+              fetch(`https://graph.facebook.com/v19.0/${metaPhoneId}/messages`, {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${metaToken}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  messaging_product: 'whatsapp',
+                  to: formattedPhone,
+                  type: 'text',
+                  text: { preview_url: false, body: waMessage }
+                })
+              }).catch((e) => console.error('Meta WhatsApp Cloud API error:', e.message))
+            );
+          }
+        }
+
+        await Promise.allSettled(bgTasks);
+      } catch (bgErr) {
+        console.error('Background checkout tasks error:', bgErr.message);
+      }
     });
+
+    const metaSent = false;
 
     res.status(201).json({
       success: true,
