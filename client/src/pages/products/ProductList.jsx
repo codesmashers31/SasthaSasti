@@ -431,17 +431,10 @@ export default function ProductList() {
   // -------------------------------------------------------------------------
   // Product Detail Modal Handlers
   // -------------------------------------------------------------------------
-  const openProductModal = async (forSupplierId = null) => {
+  const openProductModal = (forSupplierId = null) => {
     setEditingProductId(null);
-    let nextBc = getNextBarcode(products, []);
-    try {
-      const res = await api.get('/products/next-barcode');
-      if (res?.nextBarcode) {
-        nextBc = res.nextBarcode;
-      }
-    } catch {}
-
-    const initialRow = initialProductRow(nextBc);
+    const localNextBc = getNextBarcode(products, []);
+    const initialRow = initialProductRow(localNextBc);
 
     setProductDetailForm({
       supplier_id: forSupplierId || (suppliers[0]?._id || suppliers[0]?.legacyId || ''),
@@ -470,7 +463,24 @@ export default function ProductList() {
     });
     setSupplierSearchTerm('');
     setSupplierComboboxOpen(false);
+    // Open immediately (0ms) instead of blocking on /products/next-barcode
     setShowProductModal(true);
+
+    // Sync exact sequential barcode from server in the background
+    api.get('/products/next-barcode')
+      .then((res) => {
+        if (res?.nextBarcode && res.nextBarcode !== localNextBc) {
+          setProductDetailForm((prev) => {
+            if (!prev.products?.length) return prev;
+            const first = prev.products[0];
+            if (first.barcode && first.barcode !== localNextBc) return prev;
+            const nextProducts = [...prev.products];
+            nextProducts[0] = { ...first, barcode: res.nextBarcode };
+            return { ...prev, products: nextProducts };
+          });
+        }
+      })
+      .catch(() => {});
   };
 
   const handleEditSingleProduct = (prod) => {
@@ -2490,17 +2500,37 @@ export default function ProductList() {
                             <i className="fas fa-plus-circle text-[10px]"></i> New
                           </button>
                         </div>
-                        <input
-                          type="text"
-                          value={row.category}
-                          onFocus={() => setActiveCatDropdownIdx(idx)}
-                          onChange={(e) => {
-                            handleProductRowChange(idx, 'category', e.target.value);
-                            setActiveCatDropdownIdx(idx);
-                          }}
-                          placeholder="Search or type Category"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={row.category}
+                            onFocus={() => setActiveCatDropdownIdx(idx)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'ArrowDown') {
+                                e.preventDefault();
+                                setActiveCatDropdownIdx(idx);
+                              }
+                            }}
+                            onChange={(e) => {
+                              handleProductRowChange(idx, 'category', e.target.value);
+                              setActiveCatDropdownIdx(idx);
+                            }}
+                            placeholder="Search or type Category"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
+                          />
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() =>
+                              setActiveCatDropdownIdx((prev) => (prev === idx ? null : idx))
+                            }
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
+                            title="Show categories"
+                          >
+                            <i className={`fas fa-chevron-down text-[10px] transition-transform ${activeCatDropdownIdx === idx ? 'rotate-180' : ''}`}></i>
+                          </button>
+                        </div>
                         {activeCatDropdownIdx === idx && (
                           <div
                             className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto py-1 animate-in fade-in zoom-in-95"
@@ -2559,17 +2589,37 @@ export default function ProductList() {
                             <i className="fas fa-plus-circle text-[10px]"></i> New
                           </button>
                         </div>
-                        <input
-                          type="text"
-                          value={row.subcategory}
-                          onFocus={() => setActiveSubcatDropdownIdx(idx)}
-                          onChange={(e) => {
-                            handleProductRowChange(idx, 'subcategory', e.target.value);
-                            setActiveSubcatDropdownIdx(idx);
-                          }}
-                          placeholder="Search or type Subcat"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={row.subcategory}
+                            onFocus={() => setActiveSubcatDropdownIdx(idx)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'ArrowDown') {
+                                e.preventDefault();
+                                setActiveSubcatDropdownIdx(idx);
+                              }
+                            }}
+                            onChange={(e) => {
+                              handleProductRowChange(idx, 'subcategory', e.target.value);
+                              setActiveSubcatDropdownIdx(idx);
+                            }}
+                            placeholder="Search or type Subcat"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
+                          />
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() =>
+                              setActiveSubcatDropdownIdx((prev) => (prev === idx ? null : idx))
+                            }
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
+                            title="Show subcategories"
+                          >
+                            <i className={`fas fa-chevron-down text-[10px] transition-transform ${activeSubcatDropdownIdx === idx ? 'rotate-180' : ''}`}></i>
+                          </button>
+                        </div>
                         {activeSubcatDropdownIdx === idx && (
                           <div
                             className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto py-1 animate-in fade-in zoom-in-95"

@@ -179,6 +179,51 @@ function IdlePrefetcher() {
   return null;
 }
 
+function EnterAsTab() {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
+        return;
+      }
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+
+      const tag = target.tagName;
+      if (tag !== 'INPUT' && tag !== 'SELECT') return;
+
+      const inputType = (target.getAttribute('type') || 'text').toLowerCase();
+      if (['submit', 'button', 'reset', 'checkbox', 'radio', 'file'].includes(inputType)) return;
+      if (target.dataset.noEnterTab !== undefined) return;
+
+      const form = target.closest('form');
+      if (!form) return;
+
+      const focusables = Array.from(
+        form.querySelectorAll(
+          'input:not([type="hidden"]):not([disabled]):not([readonly]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), button[type="submit"]:not([disabled]):not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+
+      const currentIdx = focusables.indexOf(target);
+      if (currentIdx === -1) return;
+
+      const nextEl = focusables[currentIdx + 1];
+      if (nextEl) {
+        e.preventDefault();
+        nextEl.focus();
+        if (nextEl.tagName === 'INPUT' && typeof nextEl.select === 'function') {
+          try { nextEl.select(); } catch {}
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  return null;
+}
+
 const wrap = (element) => <Suspense fallback={<PageLoader />}>{element}</Suspense>;
 
 export default function App() {
@@ -188,6 +233,7 @@ export default function App() {
         <BrowserRouter>
           <ScrollToTop />
           <IdlePrefetcher />
+          <EnterAsTab />
           <Routes>
             <Route path="/login" element={<Login />} />
 
