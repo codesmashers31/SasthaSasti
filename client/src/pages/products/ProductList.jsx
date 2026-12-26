@@ -81,6 +81,8 @@ export default function ProductList() {
   // Active Combobox Dropdowns in Product Rows
   const [activeCatDropdownIdx, setActiveCatDropdownIdx] = useState(null);
   const [activeSubcatDropdownIdx, setActiveSubcatDropdownIdx] = useState(null);
+  const [catHighlightIdx, setCatHighlightIdx] = useState(-1);
+  const [subcatHighlightIdx, setSubcatHighlightIdx] = useState(-1);
 
   const getNextBarcode = (existingProducts = products, currentRows = []) => {
     let maxNum = 0;
@@ -2488,196 +2490,278 @@ export default function ProductList() {
                       </div>
 
                       {/* Category Combobox */}
-                      <div className="relative cat-combobox-wrapper">
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="block text-[10px] font-medium text-slate-700">Category</label>
-                          <button
-                            type="button"
-                            onClick={() => openQuickAddCategoryModal(idx, row.category)}
-                            className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-0.5 cursor-pointer"
-                            title="Add new category"
-                          >
-                            <i className="fas fa-plus-circle text-[10px]"></i> New
-                          </button>
-                        </div>
-                        <div className="relative">
-                          <input
-                            type="text"
-                            value={row.category}
-                            onFocus={() => setActiveCatDropdownIdx(idx)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'ArrowDown') {
-                                e.preventDefault();
-                                setActiveCatDropdownIdx(idx);
-                              }
-                            }}
-                            onChange={(e) => {
-                              handleProductRowChange(idx, 'category', e.target.value);
-                              setActiveCatDropdownIdx(idx);
-                            }}
-                            placeholder="Search or type Category"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
-                          />
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() =>
-                              setActiveCatDropdownIdx((prev) => (prev === idx ? null : idx))
-                            }
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
-                            title="Show categories"
-                          >
-                            <i className={`fas fa-chevron-down text-[10px] transition-transform ${activeCatDropdownIdx === idx ? 'rotate-180' : ''}`}></i>
-                          </button>
-                        </div>
-                        {activeCatDropdownIdx === idx && (
-                          <div
-                            className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto py-1 animate-in fade-in zoom-in-95"
-                            onMouseDown={(e) => e.preventDefault()}
-                          >
-                            {categories
-                              .filter((c) =>
-                                !row.category || c.name.toLowerCase().includes(row.category.toLowerCase())
-                              )
-                              .map((c) => (
-                                <div
-                                  key={c._id || c.id}
-                                  onClick={() => {
-                                    handleProductRowChange(idx, 'category', c.name);
+                      {(() => {
+                        const filteredCats = categories.filter((c) =>
+                          !row.category || c.name.toLowerCase().includes(row.category.toLowerCase())
+                        );
+                        return (
+                          <div className="relative cat-combobox-wrapper">
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="block text-[10px] font-medium text-slate-700">Category</label>
+                              <button
+                                type="button"
+                                onClick={() => openQuickAddCategoryModal(idx, row.category)}
+                                className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-0.5 cursor-pointer"
+                                title="Add new category"
+                              >
+                                <i className="fas fa-plus-circle text-[10px]"></i> New
+                              </button>
+                            </div>
+                            <div className="relative">
+                              <input
+                                type="text"
+                                value={row.category}
+                                onFocus={() => {
+                                  setActiveCatDropdownIdx(idx);
+                                  setCatHighlightIdx(filteredCats.length > 0 ? 0 : -1);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'ArrowDown') {
+                                    e.preventDefault();
+                                    if (activeCatDropdownIdx !== idx) {
+                                      setActiveCatDropdownIdx(idx);
+                                      setCatHighlightIdx(filteredCats.length > 0 ? 0 : -1);
+                                    } else if (filteredCats.length > 0) {
+                                      setCatHighlightIdx((prev) => (prev + 1) % filteredCats.length);
+                                    }
+                                  } else if (e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    if (activeCatDropdownIdx === idx && filteredCats.length > 0) {
+                                      setCatHighlightIdx((prev) =>
+                                        prev <= 0 ? filteredCats.length - 1 : prev - 1
+                                      );
+                                    }
+                                  } else if (e.key === 'Enter' && activeCatDropdownIdx === idx) {
+                                    if (catHighlightIdx >= 0 && filteredCats[catHighlightIdx]) {
+                                      e.preventDefault();
+                                      handleProductRowChange(idx, 'category', filteredCats[catHighlightIdx].name);
+                                      setActiveCatDropdownIdx(null);
+                                      setCatHighlightIdx(-1);
+                                    }
+                                  } else if (e.key === 'Escape' && activeCatDropdownIdx === idx) {
+                                    e.stopPropagation();
                                     setActiveCatDropdownIdx(null);
-                                  }}
-                                  className="px-3 py-1.5 text-xs text-slate-700 hover:bg-amber-50 hover:text-amber-900 cursor-pointer flex items-center justify-between transition-colors font-medium"
-                                >
-                                  <span>{c.name}</span>
-                                  <span className="text-[10px] text-slate-400 font-mono">{c.code}</span>
-                                </div>
-                              ))}
+                                    setCatHighlightIdx(-1);
+                                  }
+                                }}
+                                onChange={(e) => {
+                                  handleProductRowChange(idx, 'category', e.target.value);
+                                  setActiveCatDropdownIdx(idx);
+                                  setCatHighlightIdx(0);
+                                }}
+                                placeholder="Search or type Category"
+                                className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
+                              />
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  setActiveCatDropdownIdx((prev) => {
+                                    const next = prev === idx ? null : idx;
+                                    setCatHighlightIdx(next !== null && filteredCats.length > 0 ? 0 : -1);
+                                    return next;
+                                  });
+                                }}
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
+                                title="Show categories"
+                              >
+                                <i className={`fas fa-chevron-down text-[10px] transition-transform ${activeCatDropdownIdx === idx ? 'rotate-180' : ''}`}></i>
+                              </button>
+                            </div>
+                            {activeCatDropdownIdx === idx && (
+                              <div
+                                className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto py-1 animate-in fade-in zoom-in-95"
+                                onMouseDown={(e) => e.preventDefault()}
+                              >
+                                {filteredCats.map((c, cIdx) => (
+                                  <div
+                                    key={c._id || c.id}
+                                    ref={(el) => {
+                                      if (el && cIdx === catHighlightIdx) {
+                                        el.scrollIntoView({ block: 'nearest' });
+                                      }
+                                    }}
+                                    onMouseEnter={() => setCatHighlightIdx(cIdx)}
+                                    onClick={() => {
+                                      handleProductRowChange(idx, 'category', c.name);
+                                      setActiveCatDropdownIdx(null);
+                                      setCatHighlightIdx(-1);
+                                    }}
+                                    className={`px-3 py-1.5 text-xs cursor-pointer flex items-center justify-between transition-colors font-medium ${
+                                      cIdx === catHighlightIdx
+                                        ? 'bg-amber-100 text-amber-900'
+                                        : 'text-slate-700 hover:bg-amber-50 hover:text-amber-900'
+                                    }`}
+                                  >
+                                    <span>{c.name}</span>
+                                    <span className="text-[10px] text-slate-400 font-mono">{c.code}</span>
+                                  </div>
+                                ))}
 
-                            {categories.filter((c) =>
-                              !row.category || c.name.toLowerCase().includes(row.category.toLowerCase())
-                            ).length === 0 && (
-                              <div className="px-3 py-2 text-xs text-slate-400 italic bg-slate-50">
-                                No category found for "{row.category}"
+                                {filteredCats.length === 0 && (
+                                  <div className="px-3 py-2 text-xs text-slate-400 italic bg-slate-50">
+                                    No category found for "{row.category}"
+                                  </div>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    openQuickAddCategoryModal(idx, row.category);
+                                    setActiveCatDropdownIdx(null);
+                                    setCatHighlightIdx(-1);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                  <i className="fas fa-plus text-[10px]"></i> Add Category "{row.category || 'New'}"
+                                </button>
                               </div>
                             )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                openQuickAddCategoryModal(idx, row.category);
-                                setActiveCatDropdownIdx(null);
-                              }}
-                              className="w-full text-left px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
-                            >
-                              <i className="fas fa-plus text-[10px]"></i> Add Category "{row.category || 'New'}"
-                            </button>
                           </div>
-                        )}
-                      </div>
+                        );
+                      })()}
 
                       {/* Subcategory Combobox */}
-                      <div className="relative subcat-combobox-wrapper">
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="block text-[10px] font-medium text-slate-700">Subcategory</label>
-                          <button
-                            type="button"
-                            onClick={() => openQuickAddSubcategoryModal(idx, row.subcategory, row.category)}
-                            className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-0.5 cursor-pointer"
-                            title="Add new subcategory"
-                          >
-                            <i className="fas fa-plus-circle text-[10px]"></i> New
-                          </button>
-                        </div>
-                        <div className="relative">
-                          <input
-                            type="text"
-                            value={row.subcategory}
-                            onFocus={() => setActiveSubcatDropdownIdx(idx)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'ArrowDown') {
-                                e.preventDefault();
-                                setActiveSubcatDropdownIdx(idx);
-                              }
-                            }}
-                            onChange={(e) => {
-                              handleProductRowChange(idx, 'subcategory', e.target.value);
-                              setActiveSubcatDropdownIdx(idx);
-                            }}
-                            placeholder="Search or type Subcat"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
-                          />
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() =>
-                              setActiveSubcatDropdownIdx((prev) => (prev === idx ? null : idx))
-                            }
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
-                            title="Show subcategories"
-                          >
-                            <i className={`fas fa-chevron-down text-[10px] transition-transform ${activeSubcatDropdownIdx === idx ? 'rotate-180' : ''}`}></i>
-                          </button>
-                        </div>
-                        {activeSubcatDropdownIdx === idx && (
-                          <div
-                            className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto py-1 animate-in fade-in zoom-in-95"
-                            onMouseDown={(e) => e.preventDefault()}
-                          >
-                            {subcategories
-                              .filter((s) => {
-                                const matchesCat =
-                                  !row.category ||
-                                  !s.category_name ||
-                                  s.category_name.toLowerCase() === row.category.toLowerCase();
-                                const matchesSearch =
-                                  !row.subcategory || s.name.toLowerCase().includes(row.subcategory.toLowerCase());
-                                return matchesCat && matchesSearch;
-                              })
-                              .map((s) => (
-                                <div
-                                  key={s._id || s.id}
-                                  onClick={() => {
-                                    handleProductRowChange(idx, 'subcategory', s.name);
+                      {(() => {
+                        const filteredSubcats = subcategories.filter((s) => {
+                          const matchesCat =
+                            !row.category ||
+                            !s.category_name ||
+                            s.category_name.toLowerCase() === row.category.toLowerCase();
+                          const matchesSearch =
+                            !row.subcategory || s.name.toLowerCase().includes(row.subcategory.toLowerCase());
+                          return matchesCat && matchesSearch;
+                        });
+                        return (
+                          <div className="relative subcat-combobox-wrapper">
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="block text-[10px] font-medium text-slate-700">Subcategory</label>
+                              <button
+                                type="button"
+                                onClick={() => openQuickAddSubcategoryModal(idx, row.subcategory, row.category)}
+                                className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold flex items-center gap-0.5 cursor-pointer"
+                                title="Add new subcategory"
+                              >
+                                <i className="fas fa-plus-circle text-[10px]"></i> New
+                              </button>
+                            </div>
+                            <div className="relative">
+                              <input
+                                type="text"
+                                value={row.subcategory}
+                                onFocus={() => {
+                                  setActiveSubcatDropdownIdx(idx);
+                                  setSubcatHighlightIdx(filteredSubcats.length > 0 ? 0 : -1);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'ArrowDown') {
+                                    e.preventDefault();
+                                    if (activeSubcatDropdownIdx !== idx) {
+                                      setActiveSubcatDropdownIdx(idx);
+                                      setSubcatHighlightIdx(filteredSubcats.length > 0 ? 0 : -1);
+                                    } else if (filteredSubcats.length > 0) {
+                                      setSubcatHighlightIdx((prev) => (prev + 1) % filteredSubcats.length);
+                                    }
+                                  } else if (e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    if (activeSubcatDropdownIdx === idx && filteredSubcats.length > 0) {
+                                      setSubcatHighlightIdx((prev) =>
+                                        prev <= 0 ? filteredSubcats.length - 1 : prev - 1
+                                      );
+                                    }
+                                  } else if (e.key === 'Enter' && activeSubcatDropdownIdx === idx) {
+                                    if (subcatHighlightIdx >= 0 && filteredSubcats[subcatHighlightIdx]) {
+                                      e.preventDefault();
+                                      handleProductRowChange(idx, 'subcategory', filteredSubcats[subcatHighlightIdx].name);
+                                      setActiveSubcatDropdownIdx(null);
+                                      setSubcatHighlightIdx(-1);
+                                    }
+                                  } else if (e.key === 'Escape' && activeSubcatDropdownIdx === idx) {
+                                    e.stopPropagation();
                                     setActiveSubcatDropdownIdx(null);
-                                  }}
-                                  className="px-3 py-1.5 text-xs text-slate-700 hover:bg-amber-50 hover:text-amber-900 cursor-pointer flex items-center justify-between transition-colors font-medium"
-                                >
-                                  <span>{s.name}</span>
-                                  <span className="text-[10px] text-amber-700 bg-amber-50 px-1 rounded">
-                                    {s.category_name || 'General'}
-                                  </span>
-                                </div>
-                              ))}
+                                    setSubcatHighlightIdx(-1);
+                                  }
+                                }}
+                                onChange={(e) => {
+                                  handleProductRowChange(idx, 'subcategory', e.target.value);
+                                  setActiveSubcatDropdownIdx(idx);
+                                  setSubcatHighlightIdx(0);
+                                }}
+                                placeholder="Search or type Subcat"
+                                className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 text-xs outline-none focus:border-amber-500 font-normal"
+                              />
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  setActiveSubcatDropdownIdx((prev) => {
+                                    const next = prev === idx ? null : idx;
+                                    setSubcatHighlightIdx(next !== null && filteredSubcats.length > 0 ? 0 : -1);
+                                    return next;
+                                  });
+                                }}
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-700 px-1 py-0.5 cursor-pointer"
+                                title="Show subcategories"
+                              >
+                                <i className={`fas fa-chevron-down text-[10px] transition-transform ${activeSubcatDropdownIdx === idx ? 'rotate-180' : ''}`}></i>
+                              </button>
+                            </div>
+                            {activeSubcatDropdownIdx === idx && (
+                              <div
+                                className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto py-1 animate-in fade-in zoom-in-95"
+                                onMouseDown={(e) => e.preventDefault()}
+                              >
+                                {filteredSubcats.map((s, sIdx) => (
+                                  <div
+                                    key={s._id || s.id}
+                                    ref={(el) => {
+                                      if (el && sIdx === subcatHighlightIdx) {
+                                        el.scrollIntoView({ block: 'nearest' });
+                                      }
+                                    }}
+                                    onMouseEnter={() => setSubcatHighlightIdx(sIdx)}
+                                    onClick={() => {
+                                      handleProductRowChange(idx, 'subcategory', s.name);
+                                      setActiveSubcatDropdownIdx(null);
+                                      setSubcatHighlightIdx(-1);
+                                    }}
+                                    className={`px-3 py-1.5 text-xs cursor-pointer flex items-center justify-between transition-colors font-medium ${
+                                      sIdx === subcatHighlightIdx
+                                        ? 'bg-amber-100 text-amber-900'
+                                        : 'text-slate-700 hover:bg-amber-50 hover:text-amber-900'
+                                    }`}
+                                  >
+                                    <span>{s.name}</span>
+                                    <span className="text-[10px] text-amber-700 bg-amber-50 px-1 rounded">
+                                      {s.category_name || 'General'}
+                                    </span>
+                                  </div>
+                                ))}
 
-                            {subcategories.filter((s) => {
-                              const matchesCat =
-                                !row.category ||
-                                !s.category_name ||
-                                s.category_name.toLowerCase() === row.category.toLowerCase();
-                              const matchesSearch =
-                                !row.subcategory || s.name.toLowerCase().includes(row.subcategory.toLowerCase());
-                              return matchesCat && matchesSearch;
-                            }).length === 0 && (
-                              <div className="px-3 py-2 text-xs text-slate-400 italic bg-slate-50">
-                                No subcategory found for "{row.subcategory}"
+                                {filteredSubcats.length === 0 && (
+                                  <div className="px-3 py-2 text-xs text-slate-400 italic bg-slate-50">
+                                    No subcategory found for "{row.subcategory}"
+                                  </div>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    openQuickAddSubcategoryModal(idx, row.subcategory, row.category);
+                                    setActiveSubcatDropdownIdx(null);
+                                    setSubcatHighlightIdx(-1);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                  <i className="fas fa-plus text-[10px]"></i> Add Subcategory "{row.subcategory || 'New'}"
+                                </button>
                               </div>
                             )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                openQuickAddSubcategoryModal(idx, row.subcategory, row.category);
-                                setActiveSubcatDropdownIdx(null);
-                              }}
-                              className="w-full text-left px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100/70 border-t border-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
-                            >
-                              <i className="fas fa-plus text-[10px]"></i> Add Subcategory "{row.subcategory || 'New'}"
-                            </button>
                           </div>
-                        )}
-                      </div>
+                        );
+                      })()}
 
                       {/* Pieces Count */}
                       <div>

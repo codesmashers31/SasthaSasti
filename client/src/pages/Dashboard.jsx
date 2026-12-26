@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import AnalyticsCharts from '../components/dashboard/AnalyticsCharts';
+import { readSwrCache, writeSwrCache } from '../utils/swrCache';
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [chartsData, setChartsData] = useState(null);
+  const initialCache = readSwrCache('dashboard_stats_cache');
+  const [loading, setLoading] = useState(!initialCache);
+  const [chartsData, setChartsData] = useState(() => initialCache?.charts || null);
   const [period, setPeriod] = useState('today');
 
   // Today's formatted string in YYYY-MM-DD
@@ -48,7 +50,7 @@ export default function Dashboard() {
     remaining: 0,
   });
 
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState(() => ({
     todaySales: 0,
     todayInvoicesCount: 0,
     monthSales: 0,
@@ -77,9 +79,10 @@ export default function Dashboard() {
     onlineMonthPercent: 0,
     periodSales: 0,
     periodInvoicesCount: 0,
-  });
+    ...(initialCache?.stats || {}),
+  }));
 
-  const [recentInvoices, setRecentInvoices] = useState([]);
+  const [recentInvoices, setRecentInvoices] = useState(() => initialCache?.recentInvoices || []);
 
   useEffect(() => {
     fetchDashboardStats();
@@ -91,42 +94,29 @@ export default function Dashboard() {
     overrideGoal = targetConfig.targetGoal
   ) => {
     try {
-      setLoading(true);
+      if (!readSwrCache('dashboard_stats_cache')) {
+        setLoading(true);
+      }
       const res = await api.get(
         `/dashboard/stats?period=${period}&start_date=${startDate}&end_date=${endDate}&target_start_date=${overrideStart}&target_end_date=${overrideEnd}&target_goal=${overrideGoal}`
       );
       if (res && res.stats) {
-        setStats((prev) => ({
-          ...prev,
-          todaySales: res.stats.todaySales ?? prev.todaySales,
-          todayInvoicesCount: res.stats.todayInvoicesCount ?? prev.todayInvoicesCount,
-          monthSales: res.stats.monthSales ?? prev.monthSales,
-          monthInvoicesCount: res.stats.monthInvoicesCount ?? prev.monthInvoicesCount,
-          monthName: res.stats.monthName ?? prev.monthName,
-          totalSales: res.stats.totalSales ?? prev.totalSales,
-          totalInvoices: res.stats.totalInvoices ?? prev.totalInvoices,
-          stockValuationRetail: res.stats.stockValuationRetail ?? prev.stockValuationRetail,
-          totalProducts: res.stats.totalProducts ?? prev.totalProducts,
-          totalStockUnits: res.stats.totalStockUnits ?? prev.totalStockUnits,
-          productSourcingInvestment:
-            res.stats.productSourcingInvestment ?? prev.productSourcingInvestment,
-          expectedProfit: res.stats.expectedProfit ?? prev.expectedProfit,
-          achievedPercent: res.stats.achievedPercent ?? prev.achievedPercent,
-          targetGoal: res.stats.targetGoal ?? prev.targetGoal,
-          targetDateRange: res.stats.targetDateRange ?? prev.targetDateRange,
+        const nextStats = {
+          ...res.stats,
           targetStartDate: overrideStart,
           targetEndDate: overrideEnd,
-          remainingToGoal: res.stats.remainingToGoal ?? prev.remainingToGoal,
-          billedSalesMonth: res.stats.billedSalesMonth ?? prev.billedSalesMonth,
-          billedBillsMonth: res.stats.billedBillsMonth ?? prev.billedBillsMonth,
-          onlineSales: res.stats.onlineSales ?? prev.onlineSales,
-          onlineOrdersCount: res.stats.onlineOrdersCount ?? prev.onlineOrdersCount,
-          onlinePercent: res.stats.onlinePercent ?? prev.onlinePercent,
-          periodSales: res.stats.periodSales ?? prev.periodSales,
-          periodInvoicesCount: res.stats.periodInvoicesCount ?? prev.periodInvoicesCount,
+        };
+        setStats((prev) => ({
+          ...prev,
+          ...nextStats,
         }));
         if (res.recentInvoices) setRecentInvoices(res.recentInvoices);
         if (res.charts) setChartsData(res.charts);
+        writeSwrCache('dashboard_stats_cache', {
+          stats: nextStats,
+          charts: res.charts || null,
+          recentInvoices: res.recentInvoices || [],
+        });
       }
     } catch (err) {
       console.error('Error loading dashboard stats:', err);
@@ -369,6 +359,23 @@ export default function Dashboard() {
       </div>
 
       {/* 4. Row 1: 4 Primary KPI Metric Cards */}
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+              <div className="flex items-center justify-between mb-3">
+                <div className="h-3 w-24 bg-slate-200 rounded" />
+                <div className="w-8 h-8 rounded-xl bg-slate-100" />
+              </div>
+              <div className="h-7 w-32 bg-slate-200 rounded mb-3" />
+              <div className="flex items-center justify-between">
+                <div className="h-3 w-16 bg-slate-100 rounded" />
+                <div className="h-3 w-20 bg-slate-100 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Today's Sales */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-amber-400 transition-all">
@@ -446,8 +453,29 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+      )}
 
       {/* 5. Row 2: 3 Wide Cards (Product Sourcing, Expected Profit & Online Sales) */}
+      {loading ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 animate-pulse">
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="h-3 w-40 bg-slate-200 rounded" />
+            <div className="h-7 w-36 bg-slate-200 rounded" />
+            <div className="h-3 w-full bg-slate-100 rounded" />
+          </div>
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="h-3 w-44 bg-slate-200 rounded" />
+            <div className="h-7 w-40 bg-slate-200 rounded" />
+            <div className="h-2 w-full bg-slate-100 rounded-full" />
+            <div className="h-3 w-2/3 bg-slate-100 rounded" />
+          </div>
+          <div className="lg:col-span-3 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="h-3 w-32 bg-slate-200 rounded" />
+            <div className="h-7 w-28 bg-slate-200 rounded" />
+            <div className="h-3 w-24 bg-slate-100 rounded" />
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Card 1: Product Sourcing Investment */}
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
@@ -580,6 +608,7 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Visual Intelligence & Sacred Analytics Charts */}
       <AnalyticsCharts chartsData={chartsData} loading={loading} />
@@ -613,7 +642,18 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {recentInvoices.length === 0 ? (
+              {loading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr key={i} className="animate-pulse">
+                    <td className="py-3 px-4"><div className="h-4 w-24 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-4 w-32 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-4 w-16 bg-slate-100 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-4 w-20 bg-slate-200 rounded" /></td>
+                    <td className="py-3 px-4"><div className="h-5 w-14 bg-slate-100 rounded-full" /></td>
+                    <td className="py-3 px-4 text-right"><div className="h-6 w-7 bg-slate-100 rounded-lg ml-auto" /></td>
+                  </tr>
+                ))
+              ) : recentInvoices.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-400">
                     No recent invoices yet.
