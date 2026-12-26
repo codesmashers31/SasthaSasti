@@ -83,6 +83,8 @@ export default function ProductList() {
   const [activeSubcatDropdownIdx, setActiveSubcatDropdownIdx] = useState(null);
   const [catHighlightIdx, setCatHighlightIdx] = useState(-1);
   const [subcatHighlightIdx, setSubcatHighlightIdx] = useState(-1);
+  const [catFiltering, setCatFiltering] = useState(false);
+  const [subcatFiltering, setSubcatFiltering] = useState(false);
 
   const getNextBarcode = (existingProducts = products, currentRows = []) => {
     let maxNum = 0;
@@ -2491,9 +2493,11 @@ export default function ProductList() {
 
                       {/* Category Combobox */}
                       {(() => {
-                        const filteredCats = categories.filter((c) =>
-                          !row.category || c.name.toLowerCase().includes(row.category.toLowerCase())
-                        );
+                        const filteredCats = catFiltering && row.category
+                          ? categories.filter((c) =>
+                              c.name.toLowerCase().includes(row.category.toLowerCase())
+                            )
+                          : categories;
                         return (
                           <div className="relative cat-combobox-wrapper">
                             <div className="flex items-center justify-between mb-1">
@@ -2513,7 +2517,8 @@ export default function ProductList() {
                                 value={row.category}
                                 onFocus={() => {
                                   setActiveCatDropdownIdx(idx);
-                                  setCatHighlightIdx(filteredCats.length > 0 ? 0 : -1);
+                                  setCatFiltering(false);
+                                  setCatHighlightIdx(categories.length > 0 ? 0 : -1);
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === 'ArrowDown') {
@@ -2546,6 +2551,7 @@ export default function ProductList() {
                                       e.stopPropagation();
                                       handleProductRowChange(idx, 'category', filteredCats[safeIdx].name);
                                       setActiveCatDropdownIdx(null);
+                                      setCatFiltering(false);
                                       setCatHighlightIdx(-1);
                                     }
                                   } else if (e.key === 'Escape' && activeCatDropdownIdx === idx) {
@@ -2557,6 +2563,7 @@ export default function ProductList() {
                                 onChange={(e) => {
                                   handleProductRowChange(idx, 'category', e.target.value);
                                   setActiveCatDropdownIdx(idx);
+                                  setCatFiltering(Boolean(e.target.value));
                                   setCatHighlightIdx(0);
                                 }}
                                 placeholder="Search or type Category"
@@ -2570,10 +2577,12 @@ export default function ProductList() {
                                   const isOpen = activeCatDropdownIdx === idx;
                                   if (isOpen) {
                                     setActiveCatDropdownIdx(null);
+                                    setCatFiltering(false);
                                     setCatHighlightIdx(-1);
                                   } else {
                                     setActiveCatDropdownIdx(idx);
-                                    setCatHighlightIdx(filteredCats.length > 0 ? 0 : -1);
+                                    setCatFiltering(false);
+                                    setCatHighlightIdx(categories.length > 0 ? 0 : -1);
                                     e.currentTarget.previousElementSibling?.focus();
                                   }
                                 }}
@@ -2600,6 +2609,7 @@ export default function ProductList() {
                                     onClick={() => {
                                       handleProductRowChange(idx, 'category', c.name);
                                       setActiveCatDropdownIdx(null);
+                                      setCatFiltering(false);
                                       setCatHighlightIdx(-1);
                                     }}
                                     className={`px-3 py-1.5 text-xs cursor-pointer flex items-center justify-between transition-colors font-medium ${
@@ -2644,7 +2654,9 @@ export default function ProductList() {
                             !s.category_name ||
                             s.category_name.toLowerCase() === row.category.toLowerCase();
                           const matchesSearch =
-                            !row.subcategory || s.name.toLowerCase().includes(row.subcategory.toLowerCase());
+                            !subcatFiltering ||
+                            !row.subcategory ||
+                            s.name.toLowerCase().includes(row.subcategory.toLowerCase());
                           return matchesCat && matchesSearch;
                         });
                         return (
@@ -2666,6 +2678,7 @@ export default function ProductList() {
                                 value={row.subcategory}
                                 onFocus={() => {
                                   setActiveSubcatDropdownIdx(idx);
+                                  setSubcatFiltering(false);
                                   setSubcatHighlightIdx(filteredSubcats.length > 0 ? 0 : -1);
                                 }}
                                 onKeyDown={(e) => {
@@ -2699,6 +2712,7 @@ export default function ProductList() {
                                       e.stopPropagation();
                                       handleProductRowChange(idx, 'subcategory', filteredSubcats[safeIdx].name);
                                       setActiveSubcatDropdownIdx(null);
+                                      setSubcatFiltering(false);
                                       setSubcatHighlightIdx(-1);
                                     }
                                   } else if (e.key === 'Escape' && activeSubcatDropdownIdx === idx) {
@@ -2710,6 +2724,7 @@ export default function ProductList() {
                                 onChange={(e) => {
                                   handleProductRowChange(idx, 'subcategory', e.target.value);
                                   setActiveSubcatDropdownIdx(idx);
+                                  setSubcatFiltering(Boolean(e.target.value));
                                   setSubcatHighlightIdx(0);
                                 }}
                                 placeholder="Search or type Subcat"
@@ -2723,9 +2738,11 @@ export default function ProductList() {
                                   const isOpen = activeSubcatDropdownIdx === idx;
                                   if (isOpen) {
                                     setActiveSubcatDropdownIdx(null);
+                                    setSubcatFiltering(false);
                                     setSubcatHighlightIdx(-1);
                                   } else {
                                     setActiveSubcatDropdownIdx(idx);
+                                    setSubcatFiltering(false);
                                     setSubcatHighlightIdx(filteredSubcats.length > 0 ? 0 : -1);
                                     e.currentTarget.previousElementSibling?.focus();
                                   }
@@ -2753,6 +2770,7 @@ export default function ProductList() {
                                     onClick={() => {
                                       handleProductRowChange(idx, 'subcategory', s.name);
                                       setActiveSubcatDropdownIdx(null);
+                                      setSubcatFiltering(false);
                                       setSubcatHighlightIdx(-1);
                                     }}
                                     className={`px-3 py-1.5 text-xs cursor-pointer flex items-center justify-between transition-colors font-medium ${
