@@ -1826,7 +1826,7 @@ export default function ProductList() {
                 <tr>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[180px]">Product</th>
                   <th className="py-3.5 px-4 whitespace-nowrap min-w-[130px]">Category & Supplier</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[140px]">Cost / Sell</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[120px]">Added Date</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap min-w-[130px]">Stock</th>
                   <th className="py-3.5 px-4 text-right whitespace-nowrap min-w-[150px]">Investment / Sales</th>
                   <th className="py-3.5 px-4 text-center whitespace-nowrap min-w-[65px]">GST</th>
@@ -1875,40 +1875,45 @@ export default function ProductList() {
                           <span className="font-mono text-[10px] text-slate-400 block">{p.barcode || '—'}</span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                            {p.category_name || 'General'}
-                          </span>
-                          {p.supplier_name ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const matched =
-                                  supplierLookupMap.byId.get(String(p.supplier_id)) ||
-                                  supplierLookupMap.byName.get(p.supplier_name);
-                                if (matched) {
-                                  openSupplierSheet(matched);
-                                } else {
-                                  setActiveTab('supplier-section');
-                                }
-                              }}
-                              className="text-[11px] text-indigo-600 hover:text-indigo-800 hover:underline font-semibold block mt-1 text-left cursor-pointer transition-colors"
-                              title="Click to view Supplier sheet & associated products"
-                            >
-                              <i className="fas fa-truck mr-1 text-[10px]"></i>
-                              {p.supplier_name}
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 block mt-1 font-medium">Direct</span>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const matched =
+                                supplierLookupMap.byId.get(String(p.supplier_id)) ||
+                                (p.supplier_name ? supplierLookupMap.byName.get(p.supplier_name) : null);
+                              if (matched) {
+                                openSupplierSheet(matched);
+                              } else if (p.category_name) {
+                                setProductCatFilter(p.category_name);
+                              } else {
+                                setActiveTab('supplier-section');
+                              }
+                            }}
+                            className="text-left cursor-pointer group transition-colors"
+                            title="Click to view products added under this category & supplier"
+                          >
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 group-hover:bg-amber-100 inline-block">
+                              {p.category_name || 'General'}
+                              {p.subcategory_name ? ` / ${p.subcategory_name}` : ''}
+                            </span>
+                            {p.supplier_name ? (
+                              <span className="text-[11px] text-indigo-600 group-hover:text-indigo-800 group-hover:underline font-semibold block mt-1">
+                                <i className="fas fa-truck mr-1 text-[10px]"></i>
+                                {p.supplier_name}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 block mt-1 font-medium">Direct</span>
+                            )}
+                          </button>
                         </td>
-                        <td className="py-3.5 px-4 font-mono">
-                          <div className="text-slate-700 text-xs">
-                            Cost: <strong>₹{pieceRate.toFixed(2)}</strong>
-                          </div>
-                          <div className="text-emerald-700 font-semibold text-xs">
-                            Sell: ₹{sellPrice.toFixed(2)}{' '}
-                            <span className="text-[10px] text-amber-600 font-semibold font-sans">({margin}%)</span>
-                          </div>
+                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
+                          {p.createdAt
+                            ? new Date(p.createdAt).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : '—'}
                         </td>
                         <td className="py-3.5 px-4 text-center font-mono">
                           <div className="flex items-center justify-center gap-1.5 text-xs">
