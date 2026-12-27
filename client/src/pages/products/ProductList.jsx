@@ -1103,7 +1103,8 @@ export default function ProductList() {
           : `supplier-name:${name.toLowerCase()}`;
       const currentStock = parseInt(product.current_stock, 10) || 0;
       const sold = parseInt(product.total_sold_qty, 10) || 0;
-      const bought = parseInt(product.total_purchased_qty, 10) || currentStock + sold;
+      const recordedPurchased = parseInt(product.total_purchased_qty, 10) || 0;
+      const bought = Math.max(recordedPurchased, currentStock + sold);
       const purchasePrice = parseFloat(product.purchase_price) || 0;
       const pieceRate =
         parseFloat(product.piece_rate) || (bought > 0 ? purchasePrice / bought : purchasePrice);
@@ -1131,8 +1132,19 @@ export default function ProductList() {
       group.sales += sales;
     }
 
-    return Array.from(groups.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [filteredProducts, supplierLookupMap]);
+    const hasProductDetailFilter = Boolean(deferredProductSearch || productCatFilter || productStockFilter);
+    return Array.from(groups.values())
+      .map((group) => {
+        const supplierInvestment = parseFloat(group.supplier?.total_purchased) || 0;
+        return {
+          ...group,
+          investment: !hasProductDetailFilter && supplierInvestment > 0
+            ? supplierInvestment
+            : group.investment,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [filteredProducts, supplierLookupMap, deferredProductSearch, productCatFilter, productStockFilter]);
 
   const filteredSuppliers = useMemo(() => {
     const q = deferredSupplierSearch.toLowerCase();
