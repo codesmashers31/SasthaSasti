@@ -98,7 +98,8 @@ export default function Dashboard() {
         setLoading(true);
       }
       const res = await api.get(
-        `/dashboard/stats?period=${period}&start_date=${startDate}&end_date=${endDate}&target_start_date=${overrideStart}&target_end_date=${overrideEnd}&target_goal=${overrideGoal}`
+        `/dashboard/stats?period=${period}&start_date=${startDate}&end_date=${endDate}&target_start_date=${overrideStart}&target_end_date=${overrideEnd}&target_goal=${overrideGoal}`,
+        { skipCache: true }
       );
       if (res && res.stats) {
         const nextStats = {

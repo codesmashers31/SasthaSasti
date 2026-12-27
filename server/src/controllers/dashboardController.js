@@ -41,7 +41,7 @@ export const getDashboardStats = async (req, res) => {
       Supplier.find({ status: 'active' })
         .select('balance_due')
         .lean(),
-      Invoice.find()
+      Invoice.find({ status: { $ne: 'cancelled' } })
         .sort({ createdAt: -1 })
         .limit(8)
         .lean(),

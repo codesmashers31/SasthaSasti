@@ -413,6 +413,18 @@ export const saveProductDetail = async (req, res) => {
     const savedProducts = [];
     let batchPurchaseTotal = 0;
 
+    // Generate a unique Entry/Bill ID for this batch submission so every bill entry
+    // stays separate by date & ID even when product names repeat across bills.
+    const effectiveSupplyDate = (prod_supply_date || supply_date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const dateStamp = effectiveSupplyDate.replace(/-/g, '');
+    const customEntryId = (req.body.entry_id || req.body.bill_no || '').trim();
+    let entryId = customEntryId;
+    if (!entryId && !isEdit) {
+      const randSuffix = Date.now().toString().slice(-4);
+      const countToday = await Product.countDocuments({ entry_id: new RegExp(`^ENT-${dateStamp}-`) });
+      entryId = `ENT-${dateStamp}-${String(countToday + 1).padStart(2, '0')}${randSuffix.slice(-2)}`;
+    }
+
     for (const item of itemsToProcess) {
       const pName = (item.name || '').trim();
       if (!pName) {
@@ -502,51 +514,15 @@ export const saveProductDetail = async (req, res) => {
         }
       }
 
-      // Look up an existing product when explicitly editing, or when adding an
-      // identical product (same supplier, name, category, subcategory, and price).
-      // Products with a different amount (piece_rate / selling_price) are kept separate.
-      const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // Only look up an existing product when explicitly editing it.
+      // When adding a new product batch, always create separate product records
+      // tied to this Entry/Bill ID & supply date (duplicate names allowed).
       let existingProd = null;
       if (req.body.editing_product_id) {
         existingProd = await Product.findById(req.body.editing_product_id);
       }
       if (!existingProd && item.product_id) {
         existingProd = await Product.findById(item.product_id);
-      }
-      if (!existingProd && !itemIsEdit) {
-        const supplierConditions = [];
-        if (supplier.legacyId !== undefined && supplier.legacyId !== null) {
-          supplierConditions.push({ supplier_id: supplier.legacyId });
-        }
-        supplierConditions.push({ supplier_id: supplier._id });
-        if (supplier.name) {
-          supplierConditions.push({ supplier_name: new RegExp(`^${escapeRegex(supplier.name)}$`, 'i') });
-        }
-
-        const catRegex = new RegExp(`^${escapeRegex(category.name)}$`, 'i');
-        const subcatMatch = subcategory
-          ? new RegExp(`^${escapeRegex(subcategory.name)}$`, 'i')
-          : { $in: ['', null] };
-
-        const candidates = await Product.find({
-          $or: supplierConditions,
-          name: new RegExp(`^${escapeRegex(pName)}$`, 'i'),
-          category_name: catRegex,
-          subcategory_name: subcatMatch,
-        });
-
-        const targetPieceRate = Math.round(pieceRate * 100);
-        const targetSellingPrice = Math.round(sellingPrice * 100);
-
-        const targetBarcode = String(barcode || '').trim();
-        existingProd = candidates.find((p) => {
-          const pRate = Math.round((parseFloat(p.piece_rate) || 0) * 100);
-          const pSell = Math.round((parseFloat(p.selling_price) || 0) * 100);
-          const pBarcode = String(p.barcode || '').trim();
-          // Never group products with different barcodes
-          if (targetBarcode !== pBarcode) return false;
-          return pRate === targetPieceRate && pSell === targetSellingPrice;
-        }) || null;
       }
 
       if (existingProd) {
@@ -633,6 +609,8 @@ export const saveProductDetail = async (req, res) => {
           subcategory_name: subcategory ? subcategory.name : '',
           supplier_id: supplier.legacyId || supplier._id,
           supplier_name: supplier.name,
+          entry_id: entryId || '',
+          supply_date: effectiveSupplyDate,
           brand: 'Divine Heritage',
           material: 'Brass',
           piece_rate: pieceRate,
@@ -691,7 +669,8 @@ export const saveProductDetail = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Product(s) added successfully!',
+      message: entryId ? `Product(s) added under Entry #${entryId}!` : 'Product(s) added successfully!',
+      entry_id: entryId,
       data: savedProducts,
       supplier,
     });

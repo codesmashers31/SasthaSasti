@@ -12,6 +12,8 @@ const productSchema = new mongoose.Schema({
   subcategory_name: { type: String, default: '' },
   supplier_id: { type: mongoose.Schema.Types.Mixed, index: true },
   supplier_name: { type: String, default: '' },
+  entry_id: { type: String, default: '', index: true },
+  supply_date: { type: String, default: '' },
   material: { type: String, default: 'Brass' },
   finish_type: { type: String, default: 'Antique' },
   height_inches: { type: Number, default: 0 },

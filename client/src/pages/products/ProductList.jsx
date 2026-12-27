@@ -43,6 +43,7 @@ export default function ProductList() {
   const [selectedSupplierForSheet, setSelectedSupplierForSheet] = useState(null);
   const [sheetSearch, setSheetSearch] = useState('');
   const [sheetStatusFilter, setSheetStatusFilter] = useState('');
+  const [sheetEntryFilter, setSheetEntryFilter] = useState('');
 
   // Supplier Combobox State in Product Modal
   const [supplierComboboxOpen, setSupplierComboboxOpen] = useState(false);
@@ -1026,6 +1027,9 @@ export default function ProductList() {
   // -------------------------------------------------------------------------
   const openSupplierSheet = (supplier) => {
     setSelectedSupplierForSheet(supplier);
+    setSheetEntryFilter('');
+    setSheetSearch('');
+    setSheetStatusFilter('');
     setShowSupplierSheetModal(true);
   };
 
@@ -3534,6 +3538,24 @@ export default function ProductList() {
           return sum + (p.total_sales_revenue && p.total_sales_revenue > 0 ? parseFloat(p.total_sales_revenue) : s * sp);
         }, 0);
 
+        // Build unique Entry / Bill ID list for this supplier (newest first)
+        const entryMap = new Map();
+        suppProds.forEach((p) => {
+          const eid = (p.entry_id || '').trim();
+          const eDate = p.supply_date || (p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '');
+          const key = eid || (eDate ? `DATE:${eDate}` : 'LEGACY');
+          if (!entryMap.has(key)) {
+            entryMap.set(key, {
+              key,
+              label: eid || (eDate ? `Bill Date: ${eDate}` : 'Earlier Entries'),
+              date: eDate,
+              count: 0,
+            });
+          }
+          entryMap.get(key).count += 1;
+        });
+        const supplierEntries = Array.from(entryMap.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
         // Filtered products for table
         const searchLow = (sheetSearch || '').toLowerCase().trim();
         const filteredProds = suppProds.filter((p) => {
@@ -3541,9 +3563,17 @@ export default function ProductList() {
           const pSku = (p.sku || p.code || '').toLowerCase();
           const pBc = (p.barcode || '').toLowerCase();
           const pCat = (p.category_name || '').toLowerCase();
+          const pEntry = (p.entry_id || '').toLowerCase();
 
-          if (searchLow && !pName.includes(searchLow) && !pSku.includes(searchLow) && !pBc.includes(searchLow) && !pCat.includes(searchLow)) {
+          if (searchLow && !pName.includes(searchLow) && !pSku.includes(searchLow) && !pBc.includes(searchLow) && !pCat.includes(searchLow) && !pEntry.includes(searchLow)) {
             return false;
+          }
+
+          if (sheetEntryFilter) {
+            const eid = (p.entry_id || '').trim();
+            const eDate = p.supply_date || (p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '');
+            const rowKey = eid || (eDate ? `DATE:${eDate}` : 'LEGACY');
+            if (rowKey !== sheetEntryFilter) return false;
           }
 
           const sold = parseInt(p.total_sold_qty) || 0;
@@ -3673,10 +3703,22 @@ export default function ProductList() {
                       type="text"
                       value={sheetSearch}
                       onChange={(e) => setSheetSearch(e.target.value)}
-                      placeholder="Search product name, SKU..."
+                      placeholder="Search product, SKU, barcode, Entry ID..."
                       className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 font-normal"
                     />
                   </div>
+                  <select
+                    value={sheetEntryFilter}
+                    onChange={(e) => setSheetEntryFilter(e.target.value)}
+                    className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 font-normal"
+                  >
+                    <option value="">All Bill Entries ({supplierEntries.length})</option>
+                    {supplierEntries.map((ent) => (
+                      <option key={ent.key} value={ent.key}>
+                        {ent.label} {ent.date ? `(${ent.date})` : ''} · {ent.count} items
+                      </option>
+                    ))}
+                  </select>
                   <select
                     value={sheetStatusFilter}
                     onChange={(e) => setSheetStatusFilter(e.target.value)}
@@ -3693,8 +3735,125 @@ export default function ProductList() {
                 </div>
               </div>
 
-              {/* Printable Table Area */}
+              {/* Printable Table Area — Date-wise Entries first, click a date to view its products */}
               <div className="flex-1 overflow-x-auto overflow-y-auto bg-white">
+                {!sheetEntryFilter && !searchLow && !sheetStatusFilter && supplierEntries.length > 0 ? (
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <i className="fas fa-calendar-alt text-indigo-500"></i>
+                        Date-wise Bill Entries ({supplierEntries.length})
+                      </h4>
+                      <span className="text-[11px] text-slate-400">
+                        Click a date entry to view its products
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="w-full text-left text-xs text-slate-600">
+                        <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide">
+                          <tr>
+                            <th className="py-2.5 px-3">Date & Entry ID</th>
+                            <th className="py-2.5 px-3 text-center">Products</th>
+                            <th className="py-2.5 px-3 text-center">Sold / In Stock</th>
+                            <th className="py-2.5 px-3 text-right">Stock Value</th>
+                            <th className="py-2.5 px-3 text-right">Investment</th>
+                            <th className="py-2.5 px-3 text-right">Open</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 bg-white">
+                          {supplierEntries.map((ent) => {
+                            const entProds = suppProds.filter((p) => {
+                              const eid = (p.entry_id || '').trim();
+                              const eDate = p.supply_date || (p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '');
+                              const rowKey = eid || (eDate ? `DATE:${eDate}` : 'LEGACY');
+                              return rowKey === ent.key;
+                            });
+                            const entSold = entProds.reduce((sum, p) => sum + (parseInt(p.total_sold_qty) || 0), 0);
+                            const entStock = entProds.reduce((sum, p) => sum + (parseInt(p.current_stock) || 0), 0);
+                            const entStockVal = entProds.reduce((sum, p) => sum + ((parseInt(p.current_stock) || 0) * (parseFloat(p.selling_price) || 0)), 0);
+                            const entInvest = entProds.reduce((sum, p) => {
+                              const s = parseInt(p.total_sold_qty) || 0;
+                              const st = parseInt(p.current_stock) || 0;
+                              const bought = parseInt(p.total_purchased_qty || st + s) || st;
+                              return sum + (bought * (parseFloat(p.piece_rate || p.purchase_price) || 0));
+                            }, 0);
+                            const formattedDate = ent.date
+                              ? new Date(`${ent.date}T00:00:00`).toLocaleDateString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : 'Earlier';
+                            return (
+                              <tr
+                                key={ent.key}
+                                onClick={() => setSheetEntryFilter(ent.key)}
+                                className="hover:bg-indigo-50/60 transition-colors cursor-pointer"
+                              >
+                                <td className="py-3 px-3">
+                                  <div className="font-semibold text-slate-900 flex items-center gap-2">
+                                    <i className="fas fa-calendar-day text-indigo-500 text-xs"></i>
+                                    <span>{formattedDate}</span>
+                                    {ent.label && !ent.label.startsWith('Bill Date:') && (
+                                      <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-semibold">
+                                        {ent.label}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[10px]">
+                                    {ent.count} {ent.count === 1 ? 'Product' : 'Products'}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 text-center font-mono">
+                                  <span className="text-emerald-700 font-semibold">{entSold}</span>
+                                  <span className="text-slate-300 mx-1">/</span>
+                                  <span className="text-amber-800 font-semibold">{entStock}</span>
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                                  ₹{entStockVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono font-semibold text-amber-900 whitespace-nowrap">
+                                  ₹{entInvest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-3 px-3 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSheetEntryFilter(ent.key);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1"
+                                  >
+                                    <span>View</span>
+                                    <i className="fas fa-arrow-right text-[9px]"></i>
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                <>
+                  {sheetEntryFilter && (
+                    <div className="px-4 py-2 bg-indigo-50/70 border-b border-indigo-100 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => setSheetEntryFilter('')}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
+                      >
+                        <i className="fas fa-arrow-left text-[10px]"></i>
+                        <span>Back to All Dates</span>
+                      </button>
+                      <span className="text-[11px] font-mono font-semibold text-indigo-800">
+                        {supplierEntries.find((e) => e.key === sheetEntryFilter)?.label || sheetEntryFilter}
+                      </span>
+                    </div>
+                  )}
                 <table className="w-full text-left text-[11px] text-slate-600 border-collapse">
                   <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide sticky top-0 z-20">
                     <tr>
@@ -3739,9 +3898,20 @@ export default function ProductList() {
                             <td className="py-2.5 px-2 text-slate-400 font-mono text-center font-semibold">{index + 1}</td>
                             <td className="py-2.5 px-2.5 font-semibold text-slate-800 whitespace-nowrap">
                               <div className="font-semibold text-slate-900 leading-snug">{p.name}</div>
-                              <div className="text-[10px] text-slate-500 font-mono">
-                                <span className="text-slate-400">SKU:</span> {p.sku || p.code || 'N/A'}
+                              <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1.5 flex-wrap">
+                                <span><span className="text-slate-400">SKU:</span> {p.sku || p.code || 'N/A'}</span>
+                                {p.entry_id && (
+                                  <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                                    {p.entry_id}
+                                  </span>
+                                )}
                               </div>
+                              {(p.supply_date || p.createdAt) && (
+                                <div className="text-[9px] text-slate-400 font-mono mt-0.5">
+                                  {p.supply_date || new Date(p.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                  {p.createdAt ? ` · ${new Date(p.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}` : ''}
+                                </div>
+                              )}
                             </td>
                             <td className="py-2.5 px-2 text-center whitespace-nowrap">
                               <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-[10px]">
@@ -3812,6 +3982,8 @@ export default function ProductList() {
                     </tr>
                   </tfoot>
                 </table>
+                </>
+                )}
               </div>
 
               {/* Sticky Footer */}

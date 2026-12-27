@@ -392,6 +392,8 @@ export const getInvoices = async (req, res) => {
       filter.invoice_date = { $lte: end_date };
     }
 
+    const summaryMatch = status ? filter : { ...filter, status: { $ne: 'cancelled' } };
+
     // Parallelize count, invoices fetch with lean(), and summary aggregation
     const [total, invoices, summaryAgg] = await Promise.all([
       Invoice.countDocuments(filter),
@@ -401,7 +403,7 @@ export const getInvoices = async (req, res) => {
         .limit(limit)
         .lean(),
       Invoice.aggregate([
-        { $match: filter },
+        { $match: summaryMatch },
         {
           $group: {
             _id: null,
@@ -475,11 +477,23 @@ export const cancelInvoice = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invoice is already cancelled' });
     }
 
-    // Revert inventory
+    // Revert inventory (match by exact _id / SKU / legacyId first to avoid wrong product match)
+    const isMongoId = (id) => typeof id === 'string' && id.length === 24 && /^[0-9a-fA-F]{24}$/.test(id);
     for (const item of invoice.items) {
-      const prod = await Product.findOne({
-        $or: [{ legacyId: item.product_id }, { name: item.product_name }]
-      });
+      let prod = null;
+      const pid = item.product_id ? String(item.product_id) : '';
+      if (isMongoId(pid)) {
+        prod = await Product.findById(pid);
+      }
+      if (!prod && item.product_code) {
+        prod = await Product.findOne({ sku: item.product_code });
+      }
+      if (!prod && pid && !isNaN(pid)) {
+        prod = await Product.findOne({ legacyId: Number(pid) });
+      }
+      if (!prod && item.product_name) {
+        prod = await Product.findOne({ name: item.product_name });
+      }
       if (prod) {
         const prevStock = prod.current_stock;
         prod.current_stock += item.quantity;
