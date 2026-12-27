@@ -1079,6 +1079,61 @@ export default function ProductList() {
     });
   }, [products, deferredProductSearch, productCatFilter, productSupplierFilter, productStockFilter]);
 
+  const filteredSupplierSummaries = useMemo(() => {
+    const groups = new Map();
+
+    for (const product of filteredProducts) {
+      const rawSupplierId = product.supplier_id;
+      const supplierId =
+        rawSupplierId && typeof rawSupplierId === 'object'
+          ? rawSupplierId._id || rawSupplierId.id || rawSupplierId.legacyId
+          : rawSupplierId;
+      const supplierName = (product.supplier_name || '').trim();
+      const supplier =
+        (supplierId != null ? supplierLookupMap.byId.get(String(supplierId)) : null) ||
+        (supplierName
+          ? supplierLookupMap.byName.get(supplierName) ||
+            supplierLookupMap.byName.get(supplierName.toLowerCase())
+          : null);
+      const name = supplier?.name || supplierName || 'Direct';
+      const key = supplier
+        ? `supplier:${supplier._id || supplier.legacyId || name.toLowerCase()}`
+        : supplierId != null
+          ? `supplier:${supplierId}`
+          : `supplier-name:${name.toLowerCase()}`;
+      const currentStock = parseInt(product.current_stock, 10) || 0;
+      const sold = parseInt(product.total_sold_qty, 10) || 0;
+      const bought = parseInt(product.total_purchased_qty, 10) || currentStock + sold;
+      const purchasePrice = parseFloat(product.purchase_price) || 0;
+      const pieceRate =
+        parseFloat(product.piece_rate) || (bought > 0 ? purchasePrice / bought : purchasePrice);
+      const investment = bought * pieceRate || purchasePrice;
+      const recordedSales = parseFloat(product.total_sales_revenue) || 0;
+      const sales = recordedSales > 0 ? recordedSales : sold * (parseFloat(product.selling_price) || 0);
+
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          name,
+          supplier: supplier || (name !== 'Direct' ? { _id: supplierId || name, name } : null),
+          products: [],
+          stock: 0,
+          investment: 0,
+          sales: 0,
+        };
+        groups.set(key, group);
+      }
+
+      group.products.push(product);
+      group.stock += bought;
+      group.investment += investment;
+      group.sales += sales;
+    }
+
+    return Array.from(groups.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [filteredProducts, supplierLookupMap]);
+
   const filteredSuppliers = useMemo(() => {
     const q = deferredSupplierSearch.toLowerCase();
     return suppliers.filter((s) => {
@@ -1699,7 +1754,7 @@ export default function ProductList() {
             <div>
               <h4 className="text-xl font-semibold text-amber-900">Product Management</h4>
               <p className="text-xs text-amber-600/80 mt-1 font-medium">
-                Add new products to your catalog, track investments (Invert), and monitor sales.
+                See purchased stock and combined investment and sales once per seller. Open a seller to view every product.
               </p>
             </div>
             <button
@@ -1832,163 +1887,89 @@ export default function ProductList() {
                   <i className="fas fa-undo text-[10px]"></i> Reset Filters
                 </button>
                 <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap">
-                  {filteredProducts.length} Products
+                  {filteredSupplierSummaries.length} Sellers · {filteredProducts.length} Products
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Product Table (Exact columns matching C:\xampp\htdocs\billing\billingsoftwaregod) */}
+          {/* Seller summary table */}
           <div className="overflow-x-auto rounded-xl border border-amber-200">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-amber-100/60 text-amber-800 uppercase text-[10px] font-semibold border-b border-amber-200 tracking-wider">
                 <tr>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[130px]">Category & Supplier</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[120px]">Added Date</th>
-                  <th className="py-3.5 px-4 text-center whitespace-nowrap min-w-[130px]">Stock</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap min-w-[150px]">Investment / Sales</th>
-                  <th className="py-3.5 px-4 text-center whitespace-nowrap min-w-[65px]">GST</th>
-                  <th className="py-3.5 px-4 text-center whitespace-nowrap min-w-[85px]">Status</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap min-w-[100px]">Actions</th>
+                  <th className="py-3.5 px-4 min-w-[220px]">Seller / Products</th>
+                  <th className="py-3.5 px-4 text-center min-w-[130px]">Stock</th>
+                  <th className="py-3.5 px-4 text-right min-w-[190px]">Investment / Sales</th>
+                  <th className="py-3.5 px-4 text-right min-w-[120px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-amber-100 bg-white">
                 {loading ? (
-                  Array.from({ length: 5 }).map((_, i) => (
+                  Array.from({ length: 4 }).map((_, i) => (
                     <tr key={i} className="animate-pulse border-b border-amber-50">
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-24 mb-1"></div><div className="h-3 bg-slate-100 rounded w-16"></div></td>
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-20"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-32 mb-2"></div><div className="h-3 bg-slate-100 rounded w-48"></div></td>
                       <td className="py-4 px-4"><div className="h-5 bg-slate-200 rounded-full w-16 mx-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-24 ml-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-8 mx-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-5 bg-slate-200 rounded-full w-14 mx-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-6 bg-slate-200 rounded-lg w-16 ml-auto"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-28 ml-auto mb-2"></div><div className="h-4 bg-slate-100 rounded w-28 ml-auto"></div></td>
+                      <td className="py-4 px-4"><div className="h-7 bg-slate-200 rounded-lg w-24 ml-auto"></div></td>
                     </tr>
                   ))
-                ) : filteredProducts.length === 0 ? (
+                ) : filteredSupplierSummaries.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="py-12 text-center text-amber-400">
+                    <td colSpan="4" className="py-12 text-center text-amber-400">
                       <i className="fas fa-box-open text-3xl mb-3 block text-amber-300"></i>
-                      <p className="font-medium text-amber-600 text-sm">No products found</p>
-                      <p className="text-xs mt-1">Click "Add Products Detail" to create your first entry.</p>
+                      <p className="font-medium text-amber-700 text-sm">No seller products found</p>
+                      <p className="text-xs mt-1">Add products and assign a seller to see a seller summary.</p>
                     </td>
                   </tr>
                 ) : (
-                  filteredProducts.map((p) => {
-                    const stock = parseInt(p.current_stock) || 0;
-                    const sold = parseInt(p.total_sold_qty) || 0;
-                    const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
-                    const pieceRate = parseFloat(p.piece_rate) || (bought > 0 ? parseFloat(p.purchase_price) / bought : parseFloat(p.purchase_price)) || 0;
-                    const sellPrice = parseFloat(p.selling_price) || 0;
-                    const margin = parseFloat(p.margin_percentage) || 60;
-                    const totalInvert = bought * pieceRate;
-                    const totalSalesRevenue = sold * sellPrice;
+                  filteredSupplierSummaries.map((seller) => {
+                    const productNames = Array.from(
+                      new Set(seller.products.map((product) => product.name).filter(Boolean))
+                    );
+                    const previewNames = productNames.slice(0, 3);
+                    const remainingNames = productNames.length - previewNames.length;
 
                     return (
-                      <tr key={p._id || p.id} className="cv-row hover:bg-amber-50/30 transition-colors">
+                      <tr key={seller.key} className="hover:bg-amber-50/30 transition-colors">
                         <td className="py-3.5 px-4">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const matched =
-                                supplierLookupMap.byId.get(String(p.supplier_id)) ||
-                                (p.supplier_name ? supplierLookupMap.byName.get(p.supplier_name) : null);
-                              if (matched) {
-                                openSupplierSheet(matched);
-                              } else if (p.category_name) {
-                                setProductCatFilter(p.category_name);
-                              } else {
-                                setActiveTab('supplier-section');
-                              }
-                            }}
-                            className="text-left cursor-pointer group transition-colors"
-                            title="Click to view products added under this category & supplier"
-                          >
-                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 group-hover:bg-amber-100 inline-block">
-                              {p.category_name || 'General'}
-                              {p.subcategory_name ? ` / ${p.subcategory_name}` : ''}
-                            </span>
-                            {p.supplier_name ? (
-                              <span className="text-[11px] text-indigo-600 group-hover:text-indigo-800 group-hover:underline font-semibold block mt-1">
-                                <i className="fas fa-truck mr-1 text-[10px]"></i>
-                                {p.supplier_name}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-slate-400 block mt-1 font-medium">Direct</span>
-                            )}
-                          </button>
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
-                          {p.createdAt
-                            ? new Date(p.createdAt).toLocaleDateString('en-IN', {
-                                day: '2-digit',
-                                month: 'short',
-                                year: 'numeric',
-                              })
-                            : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 text-center font-mono">
-                          <div className="flex items-center justify-center gap-1.5 text-xs">
-                            <span className="text-indigo-700 font-semibold" title="Total Purchased">
-                              {bought}
-                            </span>
-                            <span className="text-slate-300">/</span>
-                            <span className="text-emerald-600 font-semibold" title="Sold">
-                              {sold}
-                            </span>
-                            <span className="text-slate-300">/</span>
-                            <span
-                              className={`font-semibold ${
-                                stock <= 0 ? 'text-rose-600' : stock <= 2 ? 'text-amber-600' : 'text-slate-900'
-                              }`}
-                              title="Available Stock"
-                            >
-                              {stock}
-                            </span>
+                          <div className="font-semibold text-slate-900 flex items-center gap-2">
+                            <i className="fas fa-truck text-indigo-500 text-[11px]"></i>
+                            {seller.name}
                           </div>
+                          <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                            {previewNames.length ? previewNames.join(' · ') : 'No product names'}
+                            {remainingNames > 0 ? ` · +${remainingNames} more` : ''}
+                            <span className="text-slate-400"> · {seller.products.length} product{seller.products.length === 1 ? '' : 's'}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 font-mono font-semibold">
+                            {seller.stock}
+                            <span className="font-sans text-[10px] text-indigo-600">purchased</span>
+                          </span>
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono">
                           <div className="text-amber-800 text-xs font-semibold">
-                            Inv: ₹{totalInvert.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            Investment: ₹{seller.investment.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
-                          <div className="text-emerald-700 text-xs font-semibold">
-                            Sale: ₹{totalSalesRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          <div className="text-emerald-700 text-xs font-semibold mt-1">
+                            Sales: ₹{seller.sales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span className="text-[10px] font-semibold text-slate-600 font-mono">{p.gst_percent !== undefined ? p.gst_percent : 0}%</span>
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                              stock <= 0
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : (p.status || 'active').toLowerCase() === 'active'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {stock <= 0 ? 'Out of Stock' : p.status || 'Active'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => handleEditSingleProduct(p)}
-                            className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs cursor-pointer border border-amber-200"
-                            title="Edit Product"
-                          >
-                            <i className="fas fa-edit"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteProduct(p._id || p.id, p.name)}
-                            disabled={deletingProductId === (p._id || p.id)}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-rose-600 text-xs cursor-pointer disabled:opacity-50"
-                            title="Delete Product"
-                          >
-                            <i className={deletingProductId === (p._id || p.id) ? "fas fa-spinner fa-spin" : "fas fa-trash-alt"}></i>
-                          </button>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          {seller.supplier ? (
+                            <button
+                              type="button"
+                              onClick={() => openSupplierSheet(seller.supplier)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold transition-colors cursor-pointer"
+                              title={`View all products from ${seller.name}`}
+                            >
+                              <i className="fas fa-table"></i> View products
+                            </button>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">No seller assigned</span>
+                          )}
                         </td>
                       </tr>
                     );
