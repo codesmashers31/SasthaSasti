@@ -531,6 +531,9 @@ export default function PosTerminal() {
     clearCart();
     setCustomerMobile('');
     setCustomerName('');
+    setPayAmountCash('');
+    setPayAmountCard('');
+    setPayAmountUpi('');
   };
 
   const resumeHeldBill = (bill) => {
@@ -671,6 +674,8 @@ export default function PosTerminal() {
         setOverallDiscount('');
         setInvoiceNotes('');
         setPayAmountCash('');
+        setPayAmountCard('');
+        setPayAmountUpi('');
 
         // Refresh stock catalog in background
         fetchInitialData();
@@ -740,6 +745,9 @@ export default function PosTerminal() {
         setCustomerName('');
         setOverallDiscount('');
         setInvoiceNotes('');
+        setPayAmountCash('');
+        setPayAmountCard('');
+        setPayAmountUpi('');
 
         // Refresh stock catalog
         fetchInitialData();
@@ -767,7 +775,25 @@ export default function PosTerminal() {
     const printWindow = window.open('', '_blank', 'width=400,height=600');
     if (!printWindow) return alert('Please allow popups to print receipt.');
 
-    const dateStr = new Date(targetInvoice.created_at || Date.now()).toLocaleString('en-IN');
+    const rawDate = targetInvoice.createdAt || targetInvoice.created_at || null;
+    const dObj = rawDate ? new Date(rawDate) : new Date();
+    const validDateObj = isNaN(dObj.getTime()) ? new Date() : dObj;
+    const dateOnlyStr = targetInvoice.invoice_date
+      ? new Date(`${targetInvoice.invoice_date}T00:00:00`).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        })
+      : validDateObj.toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        });
+    const timeOnlyStr = validDateObj.toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
     const itemsTableRows = (targetInvoice.items || []).map((it) => `
       <tr>
         <td style="padding: 3px 0;">${it.name || it.product_name}</td>
@@ -815,7 +841,8 @@ export default function PosTerminal() {
 
           <div style="padding: 6px 0; border-bottom: 1px dashed #000; font-size: 10px; line-height: 1.4;">
             <div class="flex-between"><span>Bill No:</span><strong>${targetInvoice.invoice_no}</strong></div>
-            <div class="flex-between"><span>Date/Time:</span><span>${dateStr}</span></div>
+            <div class="flex-between"><span>Date:</span><span>${dateOnlyStr}</span></div>
+            <div class="flex-between"><span>Time:</span><span>${timeOnlyStr}</span></div>
             <div class="flex-between"><span>Customer:</span><span class="bold">${targetInvoice.customer_name || 'Walk-in Retail Customer'}</span></div>
             <div class="flex-between"><span>Customer Mobile:</span><strong style="letter-spacing: 0.5px;">${targetInvoice.customer_mobile || 'N/A'}</strong></div>
           </div>

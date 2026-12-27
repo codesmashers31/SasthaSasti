@@ -127,6 +127,11 @@ export default function ProductList() {
     }
 
     const nextVal = maxNum > 0 ? maxNum + 1 : (existingProducts && existingProducts.length > 0 ? existingProducts.length + 1 : 1);
+    const savedPrefix = (barcodePrefix || '').trim();
+    const cleanSep = barcodeSeparator === 'none' ? '' : (barcodeSeparator ?? '-');
+    if (savedPrefix) {
+      return `${savedPrefix.toUpperCase()}${cleanSep}${nextVal}`;
+    }
     return String(nextVal);
   };
 
@@ -257,12 +262,20 @@ export default function ProductList() {
   const fetchInitialData = useCallback(async (force = false) => {
     const reqOpts = force ? { skipCache: true } : undefined;
     try {
-      const [pRes, sRes, cRes, scRes] = await Promise.all([
+      const [pRes, sRes, cRes, scRes, bRes] = await Promise.all([
         api.get('/products?limit=500', reqOpts),
         api.get('/suppliers?limit=500', reqOpts),
         api.get('/categories', reqOpts),
         api.get('/subcategories', reqOpts),
+        api.get('/barcode/settings', reqOpts).catch(() => ({ data: {} })),
       ]);
+
+      if (bRes && bRes.data) {
+        if (bRes.data.prefix !== undefined) setBarcodePrefix(bRes.data.prefix);
+        if (bRes.data.separator !== undefined) setBarcodeSeparator(bRes.data.separator);
+        if (bRes.data.numberLength) setBarcodeDigits(bRes.data.numberLength);
+        loadedTabsRef.current.barcode = true;
+      }
 
       const pData = Array.isArray(pRes) ? pRes : (pRes?.data || []);
       const sData = Array.isArray(sRes) ? sRes : (sRes?.data || []);
@@ -1911,6 +1924,7 @@ export default function ProductList() {
               <thead className="bg-amber-100/60 text-amber-800 uppercase text-[10px] font-semibold border-b border-amber-200 tracking-wider">
                 <tr>
                   <th className="py-3.5 px-4 min-w-[220px]">Seller / Products</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[140px]">Date & Time</th>
                   <th className="py-3.5 px-4 text-center min-w-[130px]">Stock</th>
                   <th className="py-3.5 px-4 text-right min-w-[190px]">Investment / Sales</th>
                   <th className="py-3.5 px-4 text-right min-w-[120px]">Actions</th>
@@ -1921,6 +1935,7 @@ export default function ProductList() {
                   Array.from({ length: 4 }).map((_, i) => (
                     <tr key={i} className="animate-pulse border-b border-amber-50">
                       <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-32 mb-2"></div><div className="h-3 bg-slate-100 rounded w-48"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-24 mb-1"></div><div className="h-3 bg-slate-100 rounded w-16"></div></td>
                       <td className="py-4 px-4"><div className="h-5 bg-slate-200 rounded-full w-16 mx-auto"></div></td>
                       <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-28 ml-auto mb-2"></div><div className="h-4 bg-slate-100 rounded w-28 ml-auto"></div></td>
                       <td className="py-4 px-4"><div className="h-7 bg-slate-200 rounded-lg w-24 ml-auto"></div></td>
@@ -1928,7 +1943,7 @@ export default function ProductList() {
                   ))
                 ) : filteredSupplierSummaries.length === 0 ? (
                   <tr>
-                    <td colSpan="4" className="py-12 text-center text-amber-400">
+                    <td colSpan="5" className="py-12 text-center text-amber-400">
                       <i className="fas fa-box-open text-3xl mb-3 block text-amber-300"></i>
                       <p className="font-medium text-amber-700 text-sm">No seller products found</p>
                       <p className="text-xs mt-1">Add products and assign a seller to see a seller summary.</p>
@@ -1941,6 +1956,11 @@ export default function ProductList() {
                     );
                     const previewNames = productNames.slice(0, 3);
                     const remainingNames = productNames.length - previewNames.length;
+                    const latestDate = seller.products.reduce((latest, product) => {
+                      const d = product.createdAt ? new Date(product.createdAt) : null;
+                      if (!d || isNaN(d.getTime())) return latest;
+                      return !latest || d > latest ? d : latest;
+                    }, null);
 
                     return (
                       <tr key={seller.key} className="hover:bg-amber-50/30 transition-colors">
@@ -1954,6 +1974,28 @@ export default function ProductList() {
                             {remainingNames > 0 ? ` · +${remainingNames} more` : ''}
                             <span className="text-slate-400"> · {seller.products.length} product{seller.products.length === 1 ? '' : 's'}</span>
                           </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
+                          {latestDate ? (
+                            <div>
+                              <div className="font-semibold text-slate-800">
+                                {latestDate.toLocaleDateString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {latestDate.toLocaleTimeString('en-IN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true,
+                                })}
+                              </div>
+                            </div>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 font-mono font-semibold">
@@ -3651,25 +3693,25 @@ export default function ProductList() {
                 </div>
               </div>
 
-              {/* Printable & Draggable Table Area */}
-              <div className="flex-1 overflow-x-auto overflow-y-auto p-4 bg-slate-50/20">
-                <table className="w-full text-left text-xs text-slate-600 border-collapse">
-                  <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wider sticky top-0 z-10 shadow-2xs">
+              {/* Printable Table Area */}
+              <div className="flex-1 overflow-x-auto overflow-y-auto bg-white">
+                <table className="w-full text-left text-[11px] text-slate-600 border-collapse">
+                  <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide sticky top-0 z-20">
                     <tr>
-                      <th className="py-3 px-3 text-center">#</th>
-                      <th className="py-3 px-4 min-w-[200px]">Product & SKU</th>
-                      <th className="py-3 px-3 text-center min-w-[120px]">
-                        <i className="fas fa-barcode mr-1"></i> Barcode
+                      <th className="py-2.5 px-2 text-center w-8">#</th>
+                      <th className="py-2.5 px-2.5">Product & SKU</th>
+                      <th className="py-2.5 px-2 text-center whitespace-nowrap">
+                        <i className="fas fa-barcode mr-1"></i>Barcode
                       </th>
-                      <th className="py-3 px-3 min-w-[110px]">Category</th>
-                      <th className="py-3 px-3 text-right min-w-[110px]">Piece Rate</th>
-                      <th className="py-3 px-2 text-center min-w-[80px]">Margin %</th>
-                      <th className="py-3 px-3 text-right min-w-[110px]">Selling Price</th>
-                      <th className="py-3 px-2 text-center min-w-[80px]">Sold</th>
-                      <th className="py-3 px-2 text-center min-w-[80px]">In Stock</th>
-                      <th className="py-3 px-3 text-right min-w-[120px]">Total Stock Value</th>
-                      <th className="py-3 px-3 text-right min-w-[130px]">Total Investment</th>
-                      <th className="py-3 px-3 text-right min-w-[130px]">Total Sold Value</th>
+                      <th className="py-2.5 px-2 whitespace-nowrap">Category</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Piece Rate</th>
+                      <th className="py-2.5 px-2 text-center whitespace-nowrap">Margin</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Sell Price</th>
+                      <th className="py-2.5 px-2 text-center whitespace-nowrap">Sold</th>
+                      <th className="py-2.5 px-2 text-center whitespace-nowrap">Stock</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Stock Value</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Investment</th>
+                      <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Sold Value</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
@@ -3693,53 +3735,53 @@ export default function ProductList() {
                         const productSalesVal = sold * sellingPrice;
 
                         return (
-                          <tr key={p._id || p.id} className="hover:bg-indigo-50/40 transition-colors text-xs border-b border-slate-100">
-                            <td className="py-3 px-3 text-slate-400 font-mono text-center font-semibold">{index + 1}</td>
-                            <td className="py-3 px-4 font-semibold text-slate-800">
+                          <tr key={p._id || p.id} className="hover:bg-indigo-50/40 transition-colors text-[11px] border-b border-slate-100">
+                            <td className="py-2.5 px-2 text-slate-400 font-mono text-center font-semibold">{index + 1}</td>
+                            <td className="py-2.5 px-2.5 font-semibold text-slate-800 whitespace-nowrap">
                               <div className="font-semibold text-slate-900 leading-snug">{p.name}</div>
                               <div className="text-[10px] text-slate-500 font-mono">
                                 <span className="text-slate-400">SKU:</span> {p.sku || p.code || 'N/A'}
                               </div>
                             </td>
-                            <td className="py-3 px-3 text-center whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-[10px]">
                                 <i className="fas fa-barcode text-slate-400"></i> {p.barcode || '—'}
                               </span>
                             </td>
-                            <td className="py-3 px-3">
-                              <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                            <td className="py-2.5 px-2 whitespace-nowrap">
+                              <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                                 {p.category_name || 'General'}
                               </span>
                               {p.subcategory_name && (
                                 <div className="text-[10px] text-slate-400 font-medium mt-0.5">{p.subcategory_name}</div>
                               )}
                             </td>
-                            <td className="py-3 px-3 font-mono font-semibold text-slate-800 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-2 font-mono font-semibold text-slate-800 text-right whitespace-nowrap">
                               ₹{pieceRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3 px-2 font-mono text-center font-semibold text-indigo-700 bg-indigo-50/50 whitespace-nowrap">
+                            <td className="py-2.5 px-2 font-mono text-center font-semibold text-indigo-700 bg-indigo-50/50 whitespace-nowrap">
                               {margin}%
                             </td>
-                            <td className="py-3 px-3 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-2 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
                               ₹{sellingPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3 px-2 text-center whitespace-nowrap">
-                              <span className={`inline-block font-mono font-semibold px-2.5 py-0.5 rounded-lg text-xs ${sold > 0 ? 'bg-emerald-100 text-emerald-800' : 'text-slate-400'}`}>
+                            <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                              <span className={`inline-block font-mono font-semibold px-2 py-0.5 rounded text-[11px] ${sold > 0 ? 'bg-emerald-100 text-emerald-800' : 'text-slate-400'}`}>
                                 {sold}
                               </span>
                             </td>
-                            <td className="py-3 px-2 text-center whitespace-nowrap">
-                              <span className={`inline-block font-mono font-semibold px-2.5 py-0.5 rounded-lg text-xs ${stock > 0 ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800'}`}>
+                            <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                              <span className={`inline-block font-mono font-semibold px-2 py-0.5 rounded text-[11px] ${stock > 0 ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800'}`}>
                                 {stock}
                               </span>
                             </td>
-                            <td className="py-3 px-3 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-2 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
                               ₹{(sellingPrice * stock).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3 px-3 font-mono font-semibold text-amber-900 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-2 font-mono font-semibold text-amber-900 text-right whitespace-nowrap">
                               ₹{invert.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-3 px-3 font-mono font-semibold text-slate-900 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-2.5 font-mono font-semibold text-slate-900 text-right whitespace-nowrap">
                               ₹{productSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
                           </tr>
@@ -3747,24 +3789,24 @@ export default function ProductList() {
                       })
                     )}
                   </tbody>
-                  <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-semibold sticky bottom-0 z-10 shadow-xs h-12">
+                  <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-semibold">
                     <tr>
-                      <td colSpan="7" className="py-3 px-4 font-semibold text-slate-700 uppercase tracking-wider text-right text-xs">
+                      <td colSpan="7" className="py-2.5 px-2.5 font-semibold text-slate-700 uppercase tracking-wider text-right text-[10px]">
                         Sheet Summary:
                       </td>
-                      <td className="py-3 px-2 text-center font-mono font-semibold text-emerald-800 text-xs bg-emerald-50 whitespace-nowrap">
-                        {filteredSoldUnits} Sold
+                      <td className="py-2.5 px-2 text-center font-mono font-semibold text-emerald-800 text-[11px] bg-emerald-50 whitespace-nowrap">
+                        {filteredSoldUnits}
                       </td>
-                      <td className="py-3 px-2 text-center font-mono font-semibold text-amber-900 text-xs bg-amber-50 whitespace-nowrap">
-                        {filteredStockUnits} In Stock
+                      <td className="py-2.5 px-2 text-center font-mono font-semibold text-amber-900 text-[11px] bg-amber-50 whitespace-nowrap">
+                        {filteredStockUnits}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-semibold text-emerald-800 text-xs bg-emerald-50 whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-right font-mono font-semibold text-emerald-800 text-[11px] bg-emerald-50 whitespace-nowrap">
                         ₹{filteredStockTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-semibold text-amber-900 text-xs bg-amber-50 whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-right font-mono font-semibold text-amber-900 text-[11px] bg-amber-50 whitespace-nowrap">
                         ₹{filteredInvert.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-semibold text-indigo-900 text-xs bg-indigo-50 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-right font-mono font-semibold text-indigo-900 text-[11px] bg-indigo-50 whitespace-nowrap">
                         ₹{filteredRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                     </tr>

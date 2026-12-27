@@ -477,7 +477,30 @@ export const saveProductDetail = async (req, res) => {
       }
 
       const gst = parseFloat(item.gst !== undefined && item.gst !== '' ? item.gst : (item.gst_percent !== undefined && item.gst_percent !== '' ? item.gst_percent : (prod_gst !== undefined && prod_gst !== '' ? prod_gst : 0)));
-      const barcode = item.barcode && String(item.barcode).trim() ? String(item.barcode).trim() : await getNextSequentialBarcode();
+      let barcode = item.barcode && String(item.barcode).trim() ? String(item.barcode).trim() : '';
+      if (!barcode) {
+        barcode = await getNextSequentialBarcode();
+      } else if (!itemIsEdit && /^\d+$/.test(barcode)) {
+        // Ensure new products always inherit configured barcode prefix (e.g. SS-2 instead of 2)
+        const now = Date.now();
+        const settingsDocs =
+          _barcodeSettingsCache.data && now < _barcodeSettingsCache.expiresAt
+            ? _barcodeSettingsCache.data
+            : await Setting.find({
+                key: { $in: ['barcode_format', 'barcode_prefix', 'barcode_separator'] },
+              }).lean();
+        if (settingsDocs?.length) {
+          _barcodeSettingsCache = { data: settingsDocs, expiresAt: now + 60_000 };
+          const sMap = new Map(settingsDocs.map((s) => [s.key, s.value]));
+          const prefix = (sMap.get('barcode_prefix') || '').trim();
+          const sep = sMap.get('barcode_separator') ?? '';
+          const format = sMap.get('barcode_format') || 'numeric';
+          if (prefix) {
+            const numPart = format === 'padded' ? String(barcode).padStart(3, '0') : barcode;
+            barcode = `${prefix}${sep}${numPart}`;
+          }
+        }
+      }
 
       // Look up an existing product when explicitly editing, or when adding an
       // identical product (same supplier, name, category, subcategory, and price).
