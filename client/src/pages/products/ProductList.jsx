@@ -2611,8 +2611,13 @@ export default function ProductList() {
                                   <div
                                     key={c._id || c.id}
                                     ref={(el) => {
-                                      if (el && cIdx === catHighlightIdx) {
-                                        el.scrollIntoView({ block: 'nearest' });
+                                      if (el && cIdx === catHighlightIdx && el.parentElement) {
+                                        const p = el.parentElement;
+                                        if (el.offsetTop < p.scrollTop) {
+                                          p.scrollTop = el.offsetTop;
+                                        } else if (el.offsetTop + el.offsetHeight > p.scrollTop + p.clientHeight) {
+                                          p.scrollTop = el.offsetTop + el.offsetHeight - p.clientHeight;
+                                        }
                                       }
                                     }}
                                     onMouseEnter={() => setCatHighlightIdx(cIdx)}
@@ -2772,8 +2777,13 @@ export default function ProductList() {
                                   <div
                                     key={s._id || s.id}
                                     ref={(el) => {
-                                      if (el && sIdx === subcatHighlightIdx) {
-                                        el.scrollIntoView({ block: 'nearest' });
+                                      if (el && sIdx === subcatHighlightIdx && el.parentElement) {
+                                        const p = el.parentElement;
+                                        if (el.offsetTop < p.scrollTop) {
+                                          p.scrollTop = el.offsetTop;
+                                        } else if (el.offsetTop + el.offsetHeight > p.scrollTop + p.clientHeight) {
+                                          p.scrollTop = el.offsetTop + el.offsetHeight - p.clientHeight;
+                                        }
                                       }
                                     }}
                                     onMouseEnter={() => setSubcatHighlightIdx(sIdx)}

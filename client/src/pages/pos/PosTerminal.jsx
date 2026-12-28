@@ -33,7 +33,7 @@ const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd 
                 : isYellowWarning
                 ? 'text-amber-900 bg-amber-100 border-amber-300'
                 : 'text-amber-700 bg-[#fff8ef] border-amber-200'
-            } px-2 py-0.5 rounded-md border whitespace-nowrap truncate inline-flex items-center gap-1`}
+            } px-2.5 py-1 rounded-md border whitespace-nowrap truncate inline-flex items-center gap-1.5`}
             title={product.sku ? `SKU: ${product.sku}` : ''}
           >
             <i className="fas fa-barcode text-[10px] text-amber-600"></i>
@@ -116,6 +116,8 @@ export default function PosTerminal() {
   const [categories, setCategories] = useState(() => readSwrCache('sastha_pos_categories') || readSwrCache('categories') || []);
   const [selectedCategory, setSelectedCategory] = useState({ id: 'all', name: 'All Idols & Items Catalog' });
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  const [categorySearchQuery, setCategorySearchQuery] = useState('');
+  const [catHighlightIdx, setCatHighlightIdx] = useState(-1);
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [loading, setLoading] = useState(() => readSwrCache('sastha_pos_catalog') === null);
@@ -1015,57 +1017,154 @@ export default function PosTerminal() {
             {/* Compact Category Dropdown */}
             <div className="pb-2 flex items-center gap-2 shrink-0 border-b border-slate-100 relative z-30">
               <div className="relative flex-1" ref={categoryContainerRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                  className="relative w-full flex items-center bg-white border border-amber-400 hover:border-amber-500 rounded-lg pl-8 pr-8 py-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer outline-none transition-all"
-                >
-                  <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-amber-600">
-                    <i className="fas fa-layer-group text-[11px]"></i>
-                  </span>
-                  <span className="block truncate">{selectedCategory.name}</span>
-                  <span
-                    className={`absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-amber-600 transition-transform duration-200 ${
-                      isCategoryDropdownOpen ? 'rotate-180' : ''
-                    }`}
-                  >
-                    <i className="fas fa-chevron-down text-[10px]"></i>
-                  </span>
-                </button>
+                {(() => {
+                  const catQ = categorySearchQuery.trim().toLowerCase();
+                  const filteredPosCats = catQ
+                    ? categories.filter((c) => c.name && c.name.toLowerCase().includes(catQ))
+                    : categories;
+                  const catOptions = [
+                    { id: 'all', name: 'All Idols & Items Catalog', isAll: true },
+                    ...filteredPosCats.map((cat) => ({
+                      id: cat.legacyId || cat.id || cat._id,
+                      name: cat.name,
+                      isAll: false,
+                    })),
+                  ];
+                  const selectCatOption = (opt) => {
+                    setSelectedCategory({ id: opt.id, name: opt.name });
+                    setIsCategoryDropdownOpen(false);
+                    setCategorySearchQuery('');
+                    setCatHighlightIdx(-1);
+                    handleSearch(searchQuery, opt.id);
+                  };
 
-                {isCategoryDropdownOpen && (
-                  <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
-                    <div className="max-h-56 overflow-y-auto py-1">
-                      <div
+                  return (
+                    <>
+                      <button
+                        type="button"
                         onClick={() => {
-                          setSelectedCategory({ id: 'all', name: 'All Idols & Items Catalog' });
-                          setIsCategoryDropdownOpen(false);
-                          handleSearch(searchQuery, 'all');
+                          const next = !isCategoryDropdownOpen;
+                          setIsCategoryDropdownOpen(next);
+                          if (next) {
+                            setCategorySearchQuery('');
+                            setCatHighlightIdx(0);
+                          }
                         }}
-                        className="flex items-center px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer border-b border-slate-50"
-                      >
-                        <i className="fas fa-box-open w-5 text-amber-500 text-center"></i>
-                        <span>All Idols & Items Catalog</span>
-                      </div>
-
-                      {categories.map((cat) => (
-                        <div
-                          key={cat._id || cat.id}
-                          onClick={() => {
-                            const cid = cat.legacyId || cat.id || cat._id;
-                            setSelectedCategory({ id: cid, name: cat.name });
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!isCategoryDropdownOpen) {
+                              setIsCategoryDropdownOpen(true);
+                              setCatHighlightIdx(0);
+                            } else {
+                              setCatHighlightIdx((prev) => (prev + 1) % catOptions.length);
+                            }
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (isCategoryDropdownOpen) {
+                              setCatHighlightIdx((prev) => (prev <= 0 ? catOptions.length - 1 : prev - 1));
+                            }
+                          } else if (e.key === 'Enter' && isCategoryDropdownOpen && catOptions[catHighlightIdx]) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            selectCatOption(catOptions[catHighlightIdx]);
+                          } else if (e.key === 'Escape' && isCategoryDropdownOpen) {
+                            e.preventDefault();
                             setIsCategoryDropdownOpen(false);
-                            handleSearch(searchQuery, cid);
-                          }}
-                          className="flex items-center px-3 py-2 text-[11px] font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer border-b border-slate-50 last:border-0"
+                          }
+                        }}
+                        className="relative w-full flex items-center bg-white border border-amber-400 hover:border-amber-500 rounded-lg pl-8 pr-8 py-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer outline-none transition-all"
+                      >
+                        <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-amber-600">
+                          <i className="fas fa-layer-group text-[11px]"></i>
+                        </span>
+                        <span className="block truncate">{selectedCategory.name}</span>
+                        <span
+                          className={`absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-amber-600 transition-transform duration-200 ${
+                            isCategoryDropdownOpen ? 'rotate-180' : ''
+                          }`}
                         >
-                          <i className="fas fa-tag w-5 text-slate-400 text-center"></i>
-                          <span>{cat.name}</span>
+                          <i className="fas fa-chevron-down text-[10px]"></i>
+                        </span>
+                      </button>
+
+                      {isCategoryDropdownOpen && (
+                        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
+                          <div className="p-1.5 border-b border-slate-100 bg-slate-50">
+                            <div className="relative">
+                              <i className="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[10px]"></i>
+                              <input
+                                type="text"
+                                autoFocus
+                                value={categorySearchQuery}
+                                onChange={(e) => {
+                                  setCategorySearchQuery(e.target.value);
+                                  setCatHighlightIdx(0);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'ArrowDown') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setCatHighlightIdx((prev) => (prev + 1) % catOptions.length);
+                                  } else if (e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setCatHighlightIdx((prev) => (prev <= 0 ? catOptions.length - 1 : prev - 1));
+                                  } else if (e.key === 'Enter' && catOptions[catHighlightIdx]) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    selectCatOption(catOptions[catHighlightIdx]);
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    setIsCategoryDropdownOpen(false);
+                                  }
+                                }}
+                                placeholder="Search category..."
+                                className="w-full bg-white border border-slate-200 focus:border-amber-500 rounded-md pl-7 pr-2 py-1 text-[11px] outline-none"
+                              />
+                            </div>
+                          </div>
+                          <div className="max-h-56 overflow-y-auto py-1">
+                            {catOptions.map((opt, optIdx) => (
+                              <div
+                                key={opt.isAll ? 'all' : opt.id}
+                                ref={(el) => {
+                                  if (el && optIdx === catHighlightIdx && el.parentElement) {
+                                    const p = el.parentElement;
+                                    if (el.offsetTop < p.scrollTop) {
+                                      p.scrollTop = el.offsetTop;
+                                    } else if (el.offsetTop + el.offsetHeight > p.scrollTop + p.clientHeight) {
+                                      p.scrollTop = el.offsetTop + el.offsetHeight - p.clientHeight;
+                                    }
+                                  }
+                                }}
+                                onMouseEnter={() => setCatHighlightIdx(optIdx)}
+                                onClick={() => selectCatOption(opt)}
+                                className={`flex items-center px-3 py-2 text-[11px] cursor-pointer border-b border-slate-50 last:border-0 ${
+                                  optIdx === catHighlightIdx
+                                    ? 'bg-amber-100 text-amber-900 font-semibold'
+                                    : opt.isAll
+                                    ? 'font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-700'
+                                    : 'font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-700'
+                                }`}
+                              >
+                                <i className={`fas ${opt.isAll ? 'fa-box-open text-amber-500' : 'fa-tag text-slate-400'} w-5 text-center`}></i>
+                                <span>{opt.name}</span>
+                              </div>
+                            ))}
+                            {filteredPosCats.length === 0 && catQ && (
+                              <div className="px-3 py-2 text-[11px] text-slate-400 italic">
+                                No category matches "{categorySearchQuery}"
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                      )}
+                    </>
+                  );
+                })()}
               </div>
               <span className="text-[10px] font-semibold text-slate-400 whitespace-nowrap">
                 {visibleProducts.length} items
