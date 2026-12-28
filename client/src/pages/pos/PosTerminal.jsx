@@ -12,7 +12,7 @@ const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd 
   return (
     <div
       onClick={() => onAdd(product)}
-      className={`cv-card pos-product-card h-[108px] ${
+      className={`cv-card pos-product-card min-h-[82px] overflow-hidden ${
         isOutOfStock
           ? inCartQty > 0
             ? 'bg-amber-50/50 border border-amber-300 hover:border-amber-400 hover:shadow-sm cursor-pointer'
@@ -20,7 +20,7 @@ const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd 
           : isYellowWarning
           ? 'yellow-blink-warning cursor-pointer shadow-xs'
           : 'bg-white border border-slate-200 hover:border-amber-300 hover:shadow-sm cursor-pointer'
-      } shadow-xs rounded-xl p-2.5 flex flex-col justify-between group transition-all`}
+      } shadow-xs rounded-xl p-2 flex flex-col justify-between gap-1 group transition-all`}
     >
       <div>
         <div className="flex items-center justify-between gap-1">
@@ -60,29 +60,28 @@ const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd 
         </div>
 
         <h4
-          className={`pos-prod-title text-[13.5px] font-semibold ${
+          className={`pos-prod-title text-[11.5px] font-semibold ${
             isOutOfStock && inCartQty === 0
               ? 'text-red-950'
               : isYellowWarning
               ? 'text-amber-950 font-semibold'
               : 'text-slate-900 group-hover:text-amber-700'
-          } transition-colors line-clamp-2 h-[36px] leading-snug mt-2`}
+          } transition-colors truncate leading-tight mt-1`}
         >
           {product.name}
         </h4>
       </div>
 
-      <div className="mt-auto pt-3 flex items-center justify-between">
+      <div className="pt-1 flex items-center justify-between gap-1">
         <div className="flex items-baseline">
-          <span className="text-[10px] text-slate-400 font-medium">Rate:</span>
           <span
-            className={`pos-price-val text-[14px] font-semibold ${
+            className={`pos-price-val text-[12px] font-semibold ${
               isOutOfStock && inCartQty === 0
                 ? 'text-red-900'
                 : isYellowWarning
                 ? 'text-amber-900 font-semibold'
                 : 'text-slate-900'
-            } font-mono ml-1`}
+            } font-mono`}
           >
             ₹{parseFloat(product.selling_price || 0).toFixed(2)}
           </span>
@@ -90,7 +89,7 @@ const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd 
 
         <button
           type="button"
-          className={`pos-add-btn w-7 h-7 rounded-lg ${
+          className={`pos-add-btn w-6 h-6 rounded-md ${
             isOutOfStock
               ? inCartQty > 0
                 ? 'bg-amber-600 text-white hover:bg-amber-700 font-semibold cursor-pointer'
@@ -121,7 +120,7 @@ export default function PosTerminal() {
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [loading, setLoading] = useState(() => readSwrCache('sastha_pos_catalog') === null);
   const [isSearching, setIsSearching] = useState(false);
-  const [showCatalog, setShowCatalog] = useState(false);
+  const [showCatalog, setShowCatalog] = useState(true);
   const searchDebounceRef = useRef(null);
   const searchReqIdRef = useRef(0);
 
@@ -1012,7 +1011,7 @@ export default function PosTerminal() {
       {/* ======================================================== */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 overflow-hidden">
         {showCatalog && (
-          <div className="w-full lg:w-1/2 min-h-[260px] lg:min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl p-2.5 shadow-xs overflow-hidden">
+          <div className="w-full lg:w-[44%] min-h-[240px] lg:min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl p-2 shadow-xs overflow-hidden">
             {/* Compact Category Dropdown */}
             <div className="pb-2 flex items-center gap-2 shrink-0 border-b border-slate-100 relative z-30">
               <div className="relative flex-1" ref={categoryContainerRef}>
@@ -1077,13 +1076,13 @@ export default function PosTerminal() {
             <div
               ref={productGridRef}
               id="pos-product-grid"
-              className="flex-1 overflow-y-auto pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 pr-1 content-start pb-2"
+              className="flex-1 overflow-y-auto pt-2 grid grid-cols-2 xl:grid-cols-3 gap-1.5 pr-1 content-start pb-2"
             >
               {loading || isSearching ? (
-                Array.from({ length: 8 }).map((_, i) => (
+                Array.from({ length: 9 }).map((_, i) => (
                   <div
                     key={i}
-                    className="h-[108px] rounded-xl p-2.5 bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between animate-pulse"
+                    className="min-h-[82px] rounded-xl p-2 bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between animate-pulse"
                   >
                     <div>
                       <div className="flex items-center justify-between">
@@ -1130,7 +1129,7 @@ export default function PosTerminal() {
       {/* ======================================================== */}
       {/* BILLING PANEL: 100% Width (or 50% when catalog is open) */}
       {/* ======================================================== */}
-      <div className={`${showCatalog ? 'w-full lg:w-1/2' : 'w-full'} flex-1 min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl p-3 shadow-xs overflow-hidden`}>
+      <div className={`${showCatalog ? 'w-full lg:w-[56%]' : 'w-full'} flex-1 min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl p-3 shadow-xs overflow-hidden`}>
         {/* Customer Live Direct Filling Banner (Mandatory for Billing) */}
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl mb-3 shrink-0">
           <div className="flex items-center justify-between mb-2">
