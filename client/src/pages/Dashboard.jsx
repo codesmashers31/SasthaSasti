@@ -397,9 +397,6 @@ export default function Dashboard() {
           </h3>
           <div className="flex items-center justify-between mt-3 text-xs text-slate-500 font-medium">
             <span>{period === 'today' ? stats.todayInvoicesCount : stats.periodInvoicesCount} invoices</span>
-            <span className="text-amber-600 font-semibold font-mono">
-              {period === 'today' ? 'Live Billed' : getActiveViewDateStr()}
-            </span>
           </div>
         </div>
 
