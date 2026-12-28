@@ -119,26 +119,39 @@ export const getTransactions = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 30;
 
-    // Exclude orphaned transactions from previously deleted products
-    const existingProducts = await Product.find({}, { _id: 1, legacyId: 1 }).lean();
+    // Exclude orphaned transactions from deleted products (including reused legacyIds)
+    const existingProducts = await Product.find({}, { _id: 1, legacyId: 1, name: 1 }).lean();
     const validIds = [];
+    const validNames = new Set();
     for (const p of existingProducts) {
       validIds.push(p._id, String(p._id));
       if (p.legacyId !== undefined && p.legacyId !== null) {
         validIds.push(p.legacyId);
       }
+      if (p.name) {
+        validNames.add(String(p.name).trim().toLowerCase());
+      }
     }
 
-    const filter = { product_id: { $in: validIds } };
+    const filter = {
+      product_id: { $in: validIds },
+    };
     if (product_id) {
       filter.product_id = !isNaN(product_id) ? Number(product_id) : String(product_id);
     }
 
-    const total = await InventoryTransaction.countDocuments(filter);
-    const transactions = await InventoryTransaction.find(filter)
+    const rawTransactions = await InventoryTransaction.find(filter)
       .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit);
+      .limit(limit * 3)
+      .lean();
+
+    const matchedTransactions = rawTransactions.filter((t) => {
+      if (!t.product_name) return true;
+      return validNames.has(String(t.product_name).trim().toLowerCase());
+    });
+
+    const total = matchedTransactions.length;
+    const transactions = matchedTransactions.slice((page - 1) * limit, page * limit);
 
     res.json({
       success: true,

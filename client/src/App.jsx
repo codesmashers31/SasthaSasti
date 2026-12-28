@@ -4,8 +4,9 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import Layout from './components/layout/Layout';
 
-// Eagerly load Login so unauthenticated first paint is instant
+// Eagerly load Login and POS so first paint is instant with no generic fallback loader
 import Login from './pages/Login';
+import PosTerminal from './pages/pos/PosTerminal';
 
 // Route module importers (reused for both React.lazy and hover prefetching)
 const pageImporters = {
@@ -81,7 +82,6 @@ export function prefetchRoute(path) {
 
 // Lazy-loaded pages (each compiles into its own small JS chunk)
 const Dashboard = lazy(pageImporters.dashboard);
-const PosTerminal = lazy(pageImporters.pos);
 const CustomerInvoices = lazy(pageImporters.customerInvoices);
 const SupplierInvoices = lazy(pageImporters.supplierInvoices);
 const ProductList = lazy(pageImporters.products);
@@ -250,8 +250,8 @@ export default function App() {
               <Route path="dashboard" element={wrap(<Dashboard />)} />
 
               {/* Sacred POS Billing Terminal */}
-              <Route path="pos" element={wrap(<PosTerminal />)} />
-              <Route path="billing" element={wrap(<PosTerminal />)} />
+              <Route path="pos" element={<PosTerminal />} />
+              <Route path="billing" element={<PosTerminal />} />
 
               {/* Sales Invoices Register */}
               <Route path="customer-invoices" element={wrap(<CustomerInvoices />)} />

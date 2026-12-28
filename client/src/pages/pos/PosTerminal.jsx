@@ -12,15 +12,15 @@ const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd 
   return (
     <div
       onClick={() => onAdd(product)}
-      className={`cv-card pos-product-card h-[144px] ${
+      className={`cv-card pos-product-card h-[108px] ${
         isOutOfStock
           ? inCartQty > 0
-            ? 'bg-amber-50/50 border border-amber-300 hover:border-amber-400 hover:shadow-md cursor-pointer'
+            ? 'bg-amber-50/50 border border-amber-300 hover:border-amber-400 hover:shadow-sm cursor-pointer'
             : 'pos-card-out-of-stock cursor-not-allowed shadow-xs'
           : isYellowWarning
           ? 'yellow-blink-warning cursor-pointer shadow-xs'
-          : 'bg-white border border-slate-100 hover:border-amber-300 hover:shadow-md cursor-pointer'
-      } shadow-sm rounded-2xl p-3.5 flex flex-col group transition-all`}
+          : 'bg-white border border-slate-200 hover:border-amber-300 hover:shadow-sm cursor-pointer'
+      } shadow-xs rounded-xl p-2.5 flex flex-col justify-between group transition-all`}
     >
       <div>
         <div className="flex items-center justify-between gap-1">
@@ -955,14 +955,14 @@ export default function PosTerminal() {
   }, [products, deferredSearchQuery, selectedCategory]);
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-3 overflow-hidden">
+    <div className="h-full min-h-0 flex flex-col gap-2 overflow-hidden">
       {/* ======================================================== */}
-      {/* TOP BAR: Barcode/Search Input + Show Products + Held Bills */}
+      {/* TOP BAR: Compact Barcode/Search + Show Products + Held Bills */}
       {/* ======================================================== */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3 shadow-sm shrink-0">
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-          <div className="relative flex-1 min-w-[200px]">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-amber-600 text-sm">
+      <div className="bg-white border border-slate-200 rounded-xl px-2.5 py-2 shadow-xs shrink-0">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="relative flex-1 min-w-[180px]">
+            <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-amber-600 text-xs">
               <i className="fas fa-search"></i>
             </div>
             <input
@@ -972,78 +972,80 @@ export default function PosTerminal() {
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value, selectedCategory.id)}
               onKeyDown={handleBarcodeOrSearchSubmit}
-              placeholder="Scan Barcode or Search Idol/Item by Name, SKU, Code [F2]..."
-              className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-4 py-2.5 text-xs font-normal text-slate-900 placeholder-slate-400 transition-all outline-none"
+              placeholder="Scan Barcode or Search Name, SKU [F2]..."
+              className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 rounded-lg pl-8 pr-3 py-1.5 text-[11px] font-normal text-slate-900 placeholder-slate-400 transition-all outline-none"
             />
           </div>
 
-          {/* Toggle Category Filter & Product Grid */}
           <button
             type="button"
             onClick={() => setShowCatalog((prev) => !prev)}
-            className={`px-3.5 py-2.5 rounded-xl font-semibold text-xs flex items-center gap-2 transition-colors shrink-0 cursor-pointer border ${
+            className={`px-2.5 py-1.5 rounded-lg font-semibold text-[11px] flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer border ${
               showCatalog
                 ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600'
                 : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
             }`}
           >
-            <i className={`fas ${showCatalog ? 'fa-eye-slash' : 'fa-boxes-stacked'} text-sm`}></i>
+            <i className={`fas ${showCatalog ? 'fa-eye-slash' : 'fa-boxes-stacked'} text-[11px]`}></i>
             <span>{showCatalog ? 'Hide Products' : 'Show Products'}</span>
           </button>
 
-          {/* Suspended / Held Bills Trigger */}
           <button
             type="button"
             onClick={() => setIsHeldModalOpen(true)}
-            className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-2 transition-colors shrink-0 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
           >
-            <i className="fas fa-pause-circle text-amber-600 text-sm"></i>
-            <span>Held Bills</span>
+            <i className="fas fa-pause-circle text-amber-600 text-xs"></i>
+            <span>Held</span>
             <span
               id="held-bills-badge"
-              className="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] font-semibold flex items-center justify-center"
+              className="w-4 h-4 rounded-full bg-amber-600 text-white text-[9px] font-semibold flex items-center justify-center"
             >
               {heldBills.length}
             </span>
           </button>
         </div>
+      </div>
 
-        {/* Collapsible Category Filter & Product Grid (shown on button click) */}
+      {/* ======================================================== */}
+      {/* MAIN BODY: 100% Billing OR 50% Left Products / 50% Right Billing */}
+      {/* ======================================================== */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 overflow-hidden">
         {showCatalog && (
-          <div className="mt-3 pt-3 border-t border-slate-100 flex flex-col max-h-[380px]">
-            {/* Custom Category Dropdown Navigation */}
-            <div className="pb-3 flex items-center shrink-0 border-b border-slate-100 relative z-30">
-              <div className="relative w-full sm:w-2/3 lg:w-1/2" ref={categoryContainerRef}>
+          <div className="w-full lg:w-1/2 min-h-[260px] lg:min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl p-2.5 shadow-xs overflow-hidden">
+            {/* Compact Category Dropdown */}
+            <div className="pb-2 flex items-center gap-2 shrink-0 border-b border-slate-100 relative z-30">
+              <div className="relative flex-1" ref={categoryContainerRef}>
                 <button
                   type="button"
                   onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                  className="relative w-full flex items-center bg-white border border-amber-500 shadow-md shadow-amber-500/20 hover:shadow-lg hover:shadow-amber-500/40 hover:border-amber-600 rounded-xl pl-10 pr-10 py-2.5 text-xs font-semibold text-slate-800 cursor-pointer outline-none transition-all"
+                  className="relative w-full flex items-center bg-white border border-amber-400 hover:border-amber-500 rounded-lg pl-8 pr-8 py-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer outline-none transition-all"
                 >
-                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-amber-600">
-                    <i className="fas fa-layer-group text-sm"></i>
+                  <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-amber-600">
+                    <i className="fas fa-layer-group text-[11px]"></i>
                   </span>
                   <span className="block truncate">{selectedCategory.name}</span>
                   <span
-                    className={`absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-amber-600 transition-transform duration-200 ${
+                    className={`absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-amber-600 transition-transform duration-200 ${
                       isCategoryDropdownOpen ? 'rotate-180' : ''
                     }`}
                   >
-                    <i className="fas fa-chevron-down text-xs"></i>
+                    <i className="fas fa-chevron-down text-[10px]"></i>
                   </span>
                 </button>
 
                 {isCategoryDropdownOpen && (
-                  <div className="absolute z-50 w-full mt-2 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-200/50 overflow-hidden transition-all duration-200 origin-top">
-                    <div className="max-h-60 overflow-y-auto py-1">
+                  <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
+                    <div className="max-h-56 overflow-y-auto py-1">
                       <div
                         onClick={() => {
                           setSelectedCategory({ id: 'all', name: 'All Idols & Items Catalog' });
                           setIsCategoryDropdownOpen(false);
                           handleSearch(searchQuery, 'all');
                         }}
-                        className="flex items-center px-4 py-3 text-xs font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer transition-colors border-b border-slate-50"
+                        className="flex items-center px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer border-b border-slate-50"
                       >
-                        <i className="fas fa-box-open w-6 text-amber-500 text-center"></i>
+                        <i className="fas fa-box-open w-5 text-amber-500 text-center"></i>
                         <span>All Idols & Items Catalog</span>
                       </div>
 
@@ -1056,9 +1058,9 @@ export default function PosTerminal() {
                             setIsCategoryDropdownOpen(false);
                             handleSearch(searchQuery, cid);
                           }}
-                          className="flex items-center px-4 py-3 text-xs font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer transition-colors border-b border-slate-50 last:border-0"
+                          className="flex items-center px-3 py-2 text-[11px] font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer border-b border-slate-50 last:border-0"
                         >
-                          <i className="fas fa-tag w-6 text-slate-400 text-center hover:text-amber-500 transition-colors"></i>
+                          <i className="fas fa-tag w-5 text-slate-400 text-center"></i>
                           <span>{cat.name}</span>
                         </div>
                       ))}
@@ -1066,47 +1068,43 @@ export default function PosTerminal() {
                   </div>
                 )}
               </div>
-
-              <div className="ml-4 hidden sm:block">
-                <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-                  <i className="fas fa-filter text-slate-300 mr-1"></i> Filter Category
-                </span>
-              </div>
+              <span className="text-[10px] font-semibold text-slate-400 whitespace-nowrap">
+                {visibleProducts.length} items
+              </span>
             </div>
 
-            {/* Product Grid (Scrollable) */}
+            {/* Compact Product Grid */}
             <div
               ref={productGridRef}
               id="pos-product-grid"
-              className="flex-1 overflow-y-auto pt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pr-1 content-start pb-2"
+              className="flex-1 overflow-y-auto pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 pr-1 content-start pb-2"
             >
               {loading || isSearching ? (
                 Array.from({ length: 8 }).map((_, i) => (
                   <div
                     key={i}
-                    className="h-[144px] rounded-2xl p-3.5 bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between animate-pulse"
+                    className="h-[108px] rounded-xl p-2.5 bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between animate-pulse"
                   >
                     <div>
                       <div className="flex items-center justify-between">
-                        <div className="h-5 w-16 bg-slate-200 rounded-md"></div>
-                        <div className="h-5 w-20 bg-slate-100 rounded-full"></div>
+                        <div className="h-4 w-14 bg-slate-200 rounded"></div>
+                        <div className="h-4 w-16 bg-slate-100 rounded-full"></div>
                       </div>
-                      <div className="mt-3 space-y-2">
-                        <div className="h-3.5 bg-slate-200 rounded-md w-4/5"></div>
-                        <div className="h-3 bg-slate-100 rounded-md w-3/5"></div>
+                      <div className="mt-2 space-y-1.5">
+                        <div className="h-3 bg-slate-200 rounded w-4/5"></div>
+                        <div className="h-2.5 bg-slate-100 rounded w-3/5"></div>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between pt-2">
-                      <div className="h-5 w-20 bg-slate-200 rounded-md"></div>
-                      <div className="h-7 w-7 bg-amber-100 rounded-lg"></div>
+                    <div className="flex items-center justify-between">
+                      <div className="h-4 w-16 bg-slate-200 rounded"></div>
+                      <div className="h-6 w-6 bg-amber-100 rounded-md"></div>
                     </div>
                   </div>
                 ))
               ) : visibleProducts.length === 0 ? (
-                <div className="col-span-full py-12 text-center text-slate-400">
-                  <i className="fas fa-box-open text-3xl mb-2 text-slate-300"></i>
-                  <p className="font-medium text-slate-600 text-sm">No products found</p>
-                  <p className="text-xs mt-1">Try another search keyword or switch category.</p>
+                <div className="col-span-full py-10 text-center text-slate-400">
+                  <i className="fas fa-box-open text-2xl mb-1.5 text-slate-300"></i>
+                  <p className="font-medium text-slate-600 text-xs">No products found</p>
                 </div>
               ) : (
                 visibleProducts.map((p) => {
@@ -1128,12 +1126,11 @@ export default function PosTerminal() {
             </div>
           </div>
         )}
-      </div>
 
       {/* ======================================================== */}
-      {/* FULL-WIDTH: Reactive Cart & Fast Checkout */}
+      {/* BILLING PANEL: 100% Width (or 50% when catalog is open) */}
       {/* ======================================================== */}
-      <div className="w-full flex-1 min-h-0 flex flex-col bg-white border border-slate-200 rounded-2xl p-4 shadow-sm overflow-hidden">
+      <div className={`${showCatalog ? 'w-full lg:w-1/2' : 'w-full'} flex-1 min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl p-3 shadow-xs overflow-hidden`}>
         {/* Customer Live Direct Filling Banner (Mandatory for Billing) */}
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl mb-3 shrink-0">
           <div className="flex items-center justify-between mb-2">
@@ -1417,63 +1414,57 @@ export default function PosTerminal() {
             )}
           </div>
 
-          {/* Action Buttons: Unified Direct Print & WhatsApp Bill */}
-          <div className="space-y-1.5 pt-1">
-            {/* Primary Main Action: Direct Print & WhatsApp Bill */}
+          {/* Compact Action Buttons: 1. Print, 2. WhatsApp, 3. Hold, 4. Split */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
+            <button
+              type="button"
+              disabled={isCheckingOut || !cart.length}
+              onClick={() => processFastCheckout({ receiptMode: 'thermal', mobile: '' })}
+              title="Directly Print Thermal Receipt"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 font-semibold py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
+            >
+              <i className="fas fa-print text-[11px]"></i>
+              <span className="truncate">Print</span>
+            </button>
+
             <button
               type="button"
               disabled={isCheckingOut || !cart.length}
               onClick={handleDirectPrintAndWhatsapp}
-              title="1-Click Direct Print & WhatsApp Bill to Customer"
-              className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-semibold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
+              title="Print & Send WhatsApp Bill"
+              className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
             >
               {isCheckingOut ? (
-                <i className="fas fa-circle-notch fa-spin text-sm"></i>
+                <i className="fas fa-circle-notch fa-spin text-[11px]"></i>
               ) : (
-                <span className="flex items-center gap-1 text-sm">
-                  <i className="fas fa-print"></i>
-                  <i className="fab fa-whatsapp text-emerald-200"></i>
-                </span>
+                <i className="fab fa-whatsapp text-xs"></i>
               )}
-              <span className="tracking-wide">Direct Print & WhatsApp Bill</span>
+              <span className="truncate">WhatsApp</span>
             </button>
 
-            {/* Secondary Actions */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                disabled={isCheckingOut || !cart.length}
-                onClick={() => processFastCheckout({ receiptMode: 'thermal', mobile: '' })}
-                title="Directly Print Thermal Receipt"
-                className="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
-              >
-                <i className="fas fa-print text-indigo-600"></i>
-                <span className="truncate">Print Only</span>
-              </button>
+            <button
+              type="button"
+              disabled={isCheckingOut || !cart.length}
+              onClick={holdCurrentBill}
+              className="bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
+            >
+              <i className="fas fa-pause text-amber-600 text-[10px]"></i>
+              <span className="truncate">Hold [F9]</span>
+            </button>
 
-              <button
-                type="button"
-                disabled={isCheckingOut || !cart.length}
-                onClick={holdCurrentBill}
-                className="bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
-              >
-                <i className="fas fa-pause text-amber-600"></i>
-                <span className="truncate">Hold [F9]</span>
-              </button>
-
-              <button
-                type="button"
-                id="btn-pos-pay"
-                disabled={isCheckingOut || !cart.length}
-                onClick={openPaymentModal}
-                className="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-xl text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
-              >
-                <i className="fas fa-credit-card text-amber-700"></i>
-                <span className="truncate">Split [F8]</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              id="btn-pos-pay"
+              disabled={isCheckingOut || !cart.length}
+              onClick={openPaymentModal}
+              className="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 disabled:opacity-50 font-semibold py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
+            >
+              <i className="fas fa-credit-card text-amber-700 text-[10px]"></i>
+              <span className="truncate">Split [F8]</span>
+            </button>
           </div>
         </div>
+      </div>
       </div>
 
       {/* ======================================================== */}
