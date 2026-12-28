@@ -86,7 +86,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchDashboardStats();
-  }, [period, targetConfig]);
+  }, [period, startDate, endDate, targetConfig]);
 
   const fetchDashboardStats = async (
     overrideStart = targetConfig.targetStart,
@@ -242,12 +242,16 @@ export default function Dashboard() {
   };
 
   const getActiveViewDateStr = () => {
-    const d = new Date();
-    const dayName = d.toLocaleDateString('en-IN', { weekday: 'long' });
-    const day = d.getDate();
-    const month = d.toLocaleDateString('en-IN', { month: 'short' });
-    const year = d.getFullYear();
-    return `${dayName}, ${day < 10 ? '0' + day : day} ${month} ${year}`;
+    const fmt = (iso) => {
+      if (!iso) return '';
+      const d = new Date(`${iso}T00:00:00`);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    };
+    if (startDate && endDate && startDate !== endDate) {
+      return `${fmt(startDate)} - ${fmt(endDate)}`;
+    }
+    return fmt(startDate || endDate || getTodayISO());
   };
 
   return (
@@ -378,22 +382,24 @@ export default function Dashboard() {
         </div>
       ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Today's Sales */}
+        {/* Card 1: Filtered Period Sales (Today / Weekly / Monthly / Custom) */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:border-amber-400 transition-all">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              TODAY'S SALES
+              {getActiveViewTitle()}
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/60 flex items-center justify-center text-xs">
               <i className="fas fa-coins"></i>
             </div>
           </div>
           <h3 className="text-2xl font-semibold text-slate-900 font-mono tracking-tight">
-            ₹{stats.todaySales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ₹{(period === 'today' ? stats.todaySales : stats.periodSales).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </h3>
           <div className="flex items-center justify-between mt-3 text-xs text-slate-500 font-medium">
-            <span>{stats.todayInvoicesCount} invoices</span>
-            <span className="text-amber-600 font-semibold font-mono">Live Billed</span>
+            <span>{period === 'today' ? stats.todayInvoicesCount : stats.periodInvoicesCount} invoices</span>
+            <span className="text-amber-600 font-semibold font-mono">
+              {period === 'today' ? 'Live Billed' : getActiveViewDateStr()}
+            </span>
           </div>
         </div>
 
