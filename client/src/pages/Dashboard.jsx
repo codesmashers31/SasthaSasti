@@ -12,8 +12,14 @@ export default function Dashboard() {
   const [chartsData, setChartsData] = useState(() => initialCache?.charts || null);
   const [period, setPeriod] = useState('today');
 
-  // Today's formatted string in YYYY-MM-DD
-  const getTodayISO = () => new Date().toISOString().split('T')[0];
+  // Local YYYY-MM-DD formatter (prevents UTC offset mismatch with IST invoice dates)
+  const formatLocalISO = (d = new Date()) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  const getTodayISO = () => formatLocalISO(new Date());
   const [startDate, setStartDate] = useState(getTodayISO());
   const [endDate, setEndDate] = useState(getTodayISO());
 
@@ -24,8 +30,8 @@ export default function Dashboard() {
       if (saved) return JSON.parse(saved);
     } catch (e) {}
     const now = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-    const today = now.toISOString().split('T')[0];
+    const firstDay = formatLocalISO(new Date(now.getFullYear(), now.getMonth(), 1));
+    const today = formatLocalISO(now);
     return {
       targetGoal: 50000,
       targetStart: firstDay,
@@ -212,18 +218,18 @@ export default function Dashboard() {
     setPeriod(p);
     const today = new Date();
     if (p === 'today') {
-      const dStr = today.toISOString().split('T')[0];
+      const dStr = formatLocalISO(today);
       setStartDate(dStr);
       setEndDate(dStr);
     } else if (p === 'week') {
       const prevWeek = new Date();
       prevWeek.setDate(today.getDate() - 7);
-      setStartDate(prevWeek.toISOString().split('T')[0]);
-      setEndDate(today.toISOString().split('T')[0]);
+      setStartDate(formatLocalISO(prevWeek));
+      setEndDate(formatLocalISO(today));
     } else if (p === 'month') {
       const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-      setStartDate(firstDay.toISOString().split('T')[0]);
-      setEndDate(today.toISOString().split('T')[0]);
+      setStartDate(formatLocalISO(firstDay));
+      setEndDate(formatLocalISO(today));
     }
   };
 

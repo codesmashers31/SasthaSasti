@@ -5,12 +5,18 @@ import Supplier from '../models/Supplier.js';
 import Account from '../models/Account.js';
 import ActivityLog from '../models/ActivityLog.js';
 
+const toISTDateStr = (value = new Date()) => {
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+};
+
 export const getDashboardStats = async (req, res) => {
   try {
-    const todayStr = new Date().toISOString().slice(0, 10);
     const now = new Date();
-    const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const monthName = now.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+    const todayStr = toISTDateStr(now);
+    const firstDayOfMonth = `${todayStr.slice(0, 7)}-01`;
+    const monthName = now.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
     // Dates from query if provided (e.g. date filter)
     const startDate = req.query.start_date || todayStr;
@@ -70,7 +76,7 @@ export const getDashboardStats = async (req, res) => {
       totalSales += gTotal;
       totalTax += Number(inv.tax_total) || 0;
 
-      const invDate = inv.invoice_date || (inv.createdAt ? new Date(inv.createdAt).toISOString().slice(0, 10) : '');
+      const invDate = inv.invoice_date || (inv.createdAt ? toISTDateStr(inv.createdAt) : '');
 
       if (invDate === todayStr) {
         todaySales += gTotal;
@@ -132,7 +138,7 @@ export const getDashboardStats = async (req, res) => {
     const effectiveActiveProducts = products.length;
 
     // Dynamic Target Goal & Custom Date Range calculation
-    const targetStartDate = req.query.target_start_date || new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+    const targetStartDate = req.query.target_start_date || firstDayOfMonth;
     const targetEndDate = req.query.target_end_date || todayStr;
     const targetGoal = Number(req.query.target_goal) > 0 ? Number(req.query.target_goal) : 50000;
 
@@ -140,7 +146,7 @@ export const getDashboardStats = async (req, res) => {
     let targetBilledBills = 0;
 
     allInvoices.forEach(inv => {
-      const invDate = inv.invoice_date || (inv.createdAt ? new Date(inv.createdAt).toISOString().slice(0, 10) : '');
+      const invDate = inv.invoice_date || (inv.createdAt ? toISTDateStr(inv.createdAt) : '');
       if (invDate >= targetStartDate && invDate <= targetEndDate) {
         targetBilledSales += (Number(inv.grand_total) || 0);
         targetBilledBills++;

@@ -91,8 +91,9 @@ export const checkout = async (req, res) => {
     const cleanedPrefix = rawPrefix ? rawPrefix.toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/-+$/, '') : '';
     const prefix = (cleanedPrefix && !cleanedPrefix.toLowerCase().includes('divya')) ? cleanedPrefix : 'SS';
     const invoiceNo = `${prefix}-${1000 + count + 1}`;
-    const today = new Date().toISOString().slice(0, 10);
-    const nowTime = new Date().toTimeString().slice(0, 8);
+    const now = new Date();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+    const nowTime = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour12: false });
 
     let subtotal = 0;
     let itemDiscountTotal = 0;
