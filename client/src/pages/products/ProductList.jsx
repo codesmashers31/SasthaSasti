@@ -1916,118 +1916,146 @@ export default function ProductList() {
                   <i className="fas fa-undo text-[10px]"></i> Reset Filters
                 </button>
                 <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap">
-                  {filteredSupplierSummaries.length} Sellers · {filteredProducts.length} Products
+                  {filteredProducts.length} Products
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Seller summary table */}
+          {/* Flat All-Products Listing Table (no seller/date grouping) */}
           <div className="overflow-x-auto rounded-xl border border-amber-200">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-amber-100/60 text-amber-800 uppercase text-[10px] font-semibold border-b border-amber-200 tracking-wider">
                 <tr>
-                  <th className="py-3.5 px-4 min-w-[220px]">Seller / Products</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[140px]">Date & Time</th>
-                  <th className="py-3.5 px-4 text-center min-w-[130px]">Stock</th>
-                  <th className="py-3.5 px-4 text-right min-w-[190px]">Investment / Sales</th>
-                  <th className="py-3.5 px-4 text-right min-w-[120px]">Actions</th>
+                  <th className="py-3.5 px-4 min-w-[200px]">Product & Barcode</th>
+                  <th className="py-3.5 px-4 min-w-[130px]">Category</th>
+                  <th className="py-3.5 px-4 min-w-[140px]">Supplier</th>
+                  <th className="py-3.5 px-4 text-right min-w-[130px]">Cost / Sell</th>
+                  <th className="py-3.5 px-4 text-center min-w-[110px]">Stock</th>
+                  <th className="py-3.5 px-4 text-center min-w-[60px]">GST</th>
+                  <th className="py-3.5 px-4 text-right min-w-[90px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-amber-100 bg-white">
                 {loading ? (
-                  Array.from({ length: 4 }).map((_, i) => (
+                  Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i} className="animate-pulse border-b border-amber-50">
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-32 mb-2"></div><div className="h-3 bg-slate-100 rounded w-48"></div></td>
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-24 mb-1"></div><div className="h-3 bg-slate-100 rounded w-16"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-32 mb-1"></div><div className="h-3 bg-slate-100 rounded w-20"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-20"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-24"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-20 ml-auto"></div></td>
                       <td className="py-4 px-4"><div className="h-5 bg-slate-200 rounded-full w-16 mx-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-28 ml-auto mb-2"></div><div className="h-4 bg-slate-100 rounded w-28 ml-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-7 bg-slate-200 rounded-lg w-24 ml-auto"></div></td>
+                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-8 mx-auto"></div></td>
+                      <td className="py-4 px-4"><div className="h-6 bg-slate-200 rounded-lg w-16 ml-auto"></div></td>
                     </tr>
                   ))
-                ) : filteredSupplierSummaries.length === 0 ? (
+                ) : filteredProducts.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="py-12 text-center text-amber-400">
+                    <td colSpan="7" className="py-12 text-center text-amber-400">
                       <i className="fas fa-box-open text-3xl mb-3 block text-amber-300"></i>
-                      <p className="font-medium text-amber-700 text-sm">No seller products found</p>
-                      <p className="text-xs mt-1">Add products and assign a seller to see a seller summary.</p>
+                      <p className="font-medium text-amber-700 text-sm">No products found</p>
+                      <p className="text-xs mt-1">Click "Add Products Detail" to add your first product.</p>
                     </td>
                   </tr>
                 ) : (
-                  filteredSupplierSummaries.map((seller) => {
-                    const productNames = Array.from(
-                      new Set(seller.products.map((product) => product.name).filter(Boolean))
-                    );
-                    const previewNames = productNames.slice(0, 3);
-                    const remainingNames = productNames.length - previewNames.length;
-                    const latestDate = seller.products.reduce((latest, product) => {
-                      const d = product.createdAt ? new Date(product.createdAt) : null;
-                      if (!d || isNaN(d.getTime())) return latest;
-                      return !latest || d > latest ? d : latest;
-                    }, null);
+                  filteredProducts.map((p) => {
+                    const stock = parseInt(p.current_stock) || 0;
+                    const sold = parseInt(p.total_sold_qty) || 0;
+                    const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
+                    const pieceRate = parseFloat(p.piece_rate) || (bought > 0 ? parseFloat(p.purchase_price) / bought : parseFloat(p.purchase_price)) || 0;
+                    const sellPrice = parseFloat(p.selling_price) || 0;
+                    const margin = parseFloat(p.margin_percentage) || 60;
+                    const matchedSup =
+                      supplierLookupMap.byId.get(String(p.supplier_id)) ||
+                      (p.supplier_name ? supplierLookupMap.byName.get(p.supplier_name) : null);
 
                     return (
-                      <tr key={seller.key} className="hover:bg-amber-50/30 transition-colors">
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-slate-900 flex items-center gap-2">
-                            <i className="fas fa-truck text-indigo-500 text-[11px]"></i>
-                            {seller.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                            {previewNames.length ? previewNames.join(' · ') : 'No product names'}
-                            {remainingNames > 0 ? ` · +${remainingNames} more` : ''}
-                            <span className="text-slate-400"> · {seller.products.length} product{seller.products.length === 1 ? '' : 's'}</span>
+                      <tr key={p._id || p.id} className="cv-row hover:bg-amber-50/30 transition-colors">
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900 text-sm">{p.name}</div>
+                          <div className="flex items-center gap-2 mt-0.5 flex-wrap font-mono text-[10px]">
+                            <span className="text-amber-800 font-semibold">{p.sku || p.code || '—'}</span>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
+                              <i className="fas fa-barcode text-slate-400"></i>
+                              {p.barcode || '—'}
+                            </span>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">
-                          {latestDate ? (
-                            <div>
-                              <div className="font-semibold text-slate-800">
-                                {latestDate.toLocaleDateString('en-IN', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  year: 'numeric',
-                                })}
-                              </div>
-                              <div className="text-[10px] text-slate-400">
-                                {latestDate.toLocaleTimeString('en-IN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                  hour12: true,
-                                })}
-                              </div>
-                            </div>
-                          ) : (
-                            '—'
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 inline-block">
+                            {p.category_name || 'General'}
+                          </span>
+                          {p.subcategory_name && (
+                            <div className="text-[10px] text-slate-400 font-medium mt-0.5">{p.subcategory_name}</div>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 font-mono font-semibold">
-                            {seller.stock}
-                            <span className="font-sans text-[10px] text-indigo-600">purchased</span>
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono">
-                          <div className="text-amber-800 text-xs font-semibold">
-                            Investment: ₹{seller.investment.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                          <div className="text-emerald-700 text-xs font-semibold mt-1">
-                            Sales: ₹{seller.sales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          {seller.supplier ? (
+                        <td className="py-3 px-4">
+                          {p.supplier_name ? (
                             <button
                               type="button"
-                              onClick={() => openSupplierSheet(seller.supplier)}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold transition-colors cursor-pointer"
-                              title={`View all products from ${seller.name}`}
+                              onClick={() => {
+                                if (matchedSup) {
+                                  openSupplierSheet(matchedSup);
+                                } else {
+                                  setActiveTab('supplier-section');
+                                }
+                              }}
+                              className="text-xs text-indigo-600 hover:text-indigo-800 hover:underline font-semibold text-left cursor-pointer flex items-center gap-1"
+                              title="Open Supplier date-time entries"
                             >
-                              <i className="fas fa-table"></i> View products
+                              <i className="fas fa-truck text-[10px]"></i>
+                              <span>{p.supplier_name}</span>
                             </button>
                           ) : (
-                            <span className="text-slate-400 text-[11px]">No seller assigned</span>
+                            <span className="text-xs text-slate-400">Direct</span>
                           )}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono whitespace-nowrap">
+                          <div className="text-slate-700 text-xs">
+                            Cost: <strong>₹{pieceRate.toFixed(2)}</strong>
+                          </div>
+                          <div className="text-emerald-700 font-semibold text-xs">
+                            Sell: ₹{sellPrice.toFixed(2)}{' '}
+                            <span className="text-[10px] text-amber-600 font-sans">({margin}%)</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5 text-xs">
+                            <span className="text-indigo-700 font-semibold" title="Total Purchased">{bought}</span>
+                            <span className="text-slate-300">/</span>
+                            <span className="text-emerald-600 font-semibold" title="Sold">{sold}</span>
+                            <span className="text-slate-300">/</span>
+                            <span
+                              className={`font-semibold ${
+                                stock <= 0 ? 'text-rose-600' : stock <= 2 ? 'text-amber-600' : 'text-slate-900'
+                              }`}
+                              title="Available Stock"
+                            >
+                              {stock}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono text-[11px] font-semibold text-slate-600">
+                          {p.gst_percent !== undefined ? p.gst_percent : 0}%
+                        </td>
+                        <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleEditSingleProduct(p)}
+                            className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs cursor-pointer border border-amber-200"
+                            title="Edit Product"
+                          >
+                            <i className="fas fa-edit"></i>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProduct(p._id || p.id, p.name)}
+                            disabled={deletingProductId === (p._id || p.id)}
+                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-rose-600 text-xs cursor-pointer disabled:opacity-50"
+                            title="Delete Product"
+                          >
+                            <i className={deletingProductId === (p._id || p.id) ? 'fas fa-spinner fa-spin' : 'fas fa-trash-alt'}></i>
+                          </button>
                         </td>
                       </tr>
                     );
@@ -3538,23 +3566,45 @@ export default function ProductList() {
           return sum + (p.total_sales_revenue && p.total_sales_revenue > 0 ? parseFloat(p.total_sales_revenue) : s * sp);
         }, 0);
 
-        // Build unique Entry / Bill ID list for this supplier (newest first)
+        // Build unique Date & Time / Entry ID list for this supplier (newest first)
+        const getEntryKey = (p) => {
+          const eid = (p.entry_id || '').trim();
+          if (eid) return eid;
+          const d = p.createdAt ? new Date(p.createdAt) : null;
+          if (d && !isNaN(d.getTime())) {
+            const dPart = p.supply_date || d.toISOString().slice(0, 10);
+            const tPart = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            return `DT:${dPart}_${tPart}`;
+          }
+          const eDate = p.supply_date || '';
+          return eDate ? `DATE:${eDate}` : 'LEGACY';
+        };
+
         const entryMap = new Map();
         suppProds.forEach((p) => {
-          const eid = (p.entry_id || '').trim();
-          const eDate = p.supply_date || (p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '');
-          const key = eid || (eDate ? `DATE:${eDate}` : 'LEGACY');
+          const key = getEntryKey(p);
+          const createdObj = p.createdAt ? new Date(p.createdAt) : null;
+          const validCreated = createdObj && !isNaN(createdObj.getTime()) ? createdObj : null;
+          const eDate = p.supply_date || (validCreated ? validCreated.toISOString().slice(0, 10) : '');
           if (!entryMap.has(key)) {
+            const eid = (p.entry_id || '').trim();
             entryMap.set(key, {
               key,
-              label: eid || (eDate ? `Bill Date: ${eDate}` : 'Earlier Entries'),
+              label: eid || '',
               date: eDate,
+              latestTime: validCreated,
               count: 0,
             });
           }
-          entryMap.get(key).count += 1;
+          const ent = entryMap.get(key);
+          ent.count += 1;
+          if (validCreated && (!ent.latestTime || validCreated > ent.latestTime)) {
+            ent.latestTime = validCreated;
+          }
         });
-        const supplierEntries = Array.from(entryMap.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        const supplierEntries = Array.from(entryMap.values()).sort(
+          (a, b) => (b.latestTime?.getTime() || 0) - (a.latestTime?.getTime() || 0)
+        );
 
         // Filtered products for table
         const searchLow = (sheetSearch || '').toLowerCase().trim();
@@ -3569,11 +3619,8 @@ export default function ProductList() {
             return false;
           }
 
-          if (sheetEntryFilter) {
-            const eid = (p.entry_id || '').trim();
-            const eDate = p.supply_date || (p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '');
-            const rowKey = eid || (eDate ? `DATE:${eDate}` : 'LEGACY');
-            if (rowKey !== sheetEntryFilter) return false;
+          if (sheetEntryFilter && getEntryKey(p) !== sheetEntryFilter) {
+            return false;
           }
 
           const sold = parseInt(p.total_sold_qty) || 0;
@@ -3713,11 +3760,16 @@ export default function ProductList() {
                     className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 font-normal"
                   >
                     <option value="">All Bill Entries ({supplierEntries.length})</option>
-                    {supplierEntries.map((ent) => (
-                      <option key={ent.key} value={ent.key}>
-                        {ent.label} {ent.date ? `(${ent.date})` : ''} · {ent.count} items
-                      </option>
-                    ))}
+                    {supplierEntries.map((ent) => {
+                      const dtLabel = ent.latestTime
+                        ? `${ent.latestTime.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · ${ent.latestTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}`
+                        : (ent.date || 'Earlier');
+                      return (
+                        <option key={ent.key} value={ent.key}>
+                          {dtLabel} {ent.label ? `(${ent.label})` : ''} · {ent.count} items
+                        </option>
+                      );
+                    })}
                   </select>
                   <select
                     value={sheetStatusFilter}
@@ -3741,18 +3793,18 @@ export default function ProductList() {
                   <div className="p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                        <i className="fas fa-calendar-alt text-indigo-500"></i>
-                        Date-wise Bill Entries ({supplierEntries.length})
+                        <i className="fas fa-clock text-indigo-500"></i>
+                        Date & Time Wise Bill Entries ({supplierEntries.length})
                       </h4>
                       <span className="text-[11px] text-slate-400">
-                        Click a date entry to view its products
+                        Click a date & time entry to view its products
                       </span>
                     </div>
                     <div className="overflow-x-auto rounded-xl border border-slate-200">
                       <table className="w-full text-left text-xs text-slate-600">
                         <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide">
                           <tr>
-                            <th className="py-2.5 px-3">Date & Entry ID</th>
+                            <th className="py-2.5 px-3">Date & Time / Entry ID</th>
                             <th className="py-2.5 px-3 text-center">Products</th>
                             <th className="py-2.5 px-3 text-center">Sold / In Stock</th>
                             <th className="py-2.5 px-3 text-right">Stock Value</th>
@@ -3762,12 +3814,7 @@ export default function ProductList() {
                         </thead>
                         <tbody className="divide-y divide-slate-100 bg-white">
                           {supplierEntries.map((ent) => {
-                            const entProds = suppProds.filter((p) => {
-                              const eid = (p.entry_id || '').trim();
-                              const eDate = p.supply_date || (p.createdAt ? new Date(p.createdAt).toISOString().slice(0, 10) : '');
-                              const rowKey = eid || (eDate ? `DATE:${eDate}` : 'LEGACY');
-                              return rowKey === ent.key;
-                            });
+                            const entProds = suppProds.filter((p) => getEntryKey(p) === ent.key);
                             const entSold = entProds.reduce((sum, p) => sum + (parseInt(p.total_sold_qty) || 0), 0);
                             const entStock = entProds.reduce((sum, p) => sum + (parseInt(p.current_stock) || 0), 0);
                             const entStockVal = entProds.reduce((sum, p) => sum + ((parseInt(p.current_stock) || 0) * (parseFloat(p.selling_price) || 0)), 0);
@@ -3777,13 +3824,26 @@ export default function ProductList() {
                               const bought = parseInt(p.total_purchased_qty || st + s) || st;
                               return sum + (bought * (parseFloat(p.piece_rate || p.purchase_price) || 0));
                             }, 0);
-                            const formattedDate = ent.date
-                              ? new Date(`${ent.date}T00:00:00`).toLocaleDateString('en-IN', {
+                            const formattedDate = ent.latestTime
+                              ? ent.latestTime.toLocaleDateString('en-IN', {
                                   day: '2-digit',
                                   month: 'short',
                                   year: 'numeric',
                                 })
-                              : 'Earlier';
+                              : (ent.date
+                                  ? new Date(`${ent.date}T00:00:00`).toLocaleDateString('en-IN', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : 'Earlier');
+                            const formattedTime = ent.latestTime
+                              ? ent.latestTime.toLocaleTimeString('en-IN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  hour12: true,
+                                })
+                              : '';
                             return (
                               <tr
                                 key={ent.key}
@@ -3791,10 +3851,15 @@ export default function ProductList() {
                                 className="hover:bg-indigo-50/60 transition-colors cursor-pointer"
                               >
                                 <td className="py-3 px-3">
-                                  <div className="font-semibold text-slate-900 flex items-center gap-2">
+                                  <div className="font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
                                     <i className="fas fa-calendar-day text-indigo-500 text-xs"></i>
                                     <span>{formattedDate}</span>
-                                    {ent.label && !ent.label.startsWith('Bill Date:') && (
+                                    {formattedTime && (
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-mono text-[10px] font-semibold">
+                                        {formattedTime}
+                                      </span>
+                                    )}
+                                    {ent.label && (
                                       <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-semibold">
                                         {ent.label}
                                       </span>
