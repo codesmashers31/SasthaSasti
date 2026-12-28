@@ -121,6 +121,7 @@ export default function PosTerminal() {
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [loading, setLoading] = useState(() => readSwrCache('sastha_pos_catalog') === null);
   const [isSearching, setIsSearching] = useState(false);
+  const [showCatalog, setShowCatalog] = useState(false);
   const searchDebounceRef = useRef(null);
   const searchReqIdRef = useRef(0);
 
@@ -954,14 +955,13 @@ export default function PosTerminal() {
   }, [products, deferredSearchQuery, selectedCategory]);
 
   return (
-    <div className="h-full min-h-0 flex flex-col lg:flex-row gap-3 overflow-hidden">
+    <div className="h-full min-h-0 flex flex-col gap-3 overflow-hidden">
       {/* ======================================================== */}
-      {/* LEFT SIDE: Catalog, Search, Barcode, Categories (65%) */}
+      {/* TOP BAR: Barcode/Search Input + Show Products + Held Bills */}
       {/* ======================================================== */}
-      <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-2xl p-4 shadow-sm min-w-0 overflow-hidden">
-        {/* Top Toolbar: Search Products */}
-        <div className="flex items-center gap-3 pb-3 border-b border-slate-100 shrink-0">
-          <div className="relative flex-1">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 shadow-sm shrink-0">
+        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
+          <div className="relative flex-1 min-w-[200px]">
             <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-amber-600 text-sm">
               <i className="fas fa-search"></i>
             </div>
@@ -972,10 +972,24 @@ export default function PosTerminal() {
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value, selectedCategory.id)}
               onKeyDown={handleBarcodeOrSearchSubmit}
-              placeholder="Search Idol or Item by Name, SKU, Code [F2]..."
+              placeholder="Scan Barcode or Search Idol/Item by Name, SKU, Code [F2]..."
               className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl pl-10 pr-4 py-2.5 text-xs font-normal text-slate-900 placeholder-slate-400 transition-all outline-none"
             />
           </div>
+
+          {/* Toggle Category Filter & Product Grid */}
+          <button
+            type="button"
+            onClick={() => setShowCatalog((prev) => !prev)}
+            className={`px-3.5 py-2.5 rounded-xl font-semibold text-xs flex items-center gap-2 transition-colors shrink-0 cursor-pointer border ${
+              showCatalog
+                ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600'
+                : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+            }`}
+          >
+            <i className={`fas ${showCatalog ? 'fa-eye-slash' : 'fa-boxes-stacked'} text-sm`}></i>
+            <span>{showCatalog ? 'Hide Products' : 'Show Products'}</span>
+          </button>
 
           {/* Suspended / Held Bills Trigger */}
           <button
@@ -994,131 +1008,132 @@ export default function PosTerminal() {
           </button>
         </div>
 
-        {/* Custom Category Dropdown Navigation */}
-        <div className="py-3 flex items-center shrink-0 border-b border-slate-100 relative z-30">
-          <div className="relative w-full sm:w-2/3 lg:w-1/2" ref={categoryContainerRef}>
-            {/* Dropdown Button */}
-            <button
-              type="button"
-              onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-              className="relative w-full flex items-center bg-white border border-amber-500 shadow-md shadow-amber-500/20 hover:shadow-lg hover:shadow-amber-500/40 hover:border-amber-600 rounded-xl pl-10 pr-10 py-2.5 text-xs font-semibold text-slate-800 cursor-pointer outline-none transition-all"
-            >
-              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-amber-600">
-                <i className="fas fa-layer-group text-sm"></i>
-              </span>
-              <span className="block truncate">{selectedCategory.name}</span>
-              <span
-                className={`absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-amber-600 transition-transform duration-200 ${
-                  isCategoryDropdownOpen ? 'rotate-180' : ''
-                }`}
-              >
-                <i className="fas fa-chevron-down text-xs"></i>
-              </span>
-            </button>
-
-            {/* Dropdown Menu List */}
-            {isCategoryDropdownOpen && (
-              <div className="absolute z-50 w-full mt-2 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-200/50 overflow-hidden transition-all duration-200 origin-top">
-                <div className="max-h-60 overflow-y-auto py-1">
-                  {/* Option: All */}
-                  <div
-                    onClick={() => {
-                      setSelectedCategory({ id: 'all', name: 'All Idols & Items Catalog' });
-                      setIsCategoryDropdownOpen(false);
-                      handleSearch(searchQuery, 'all');
-                    }}
-                    className="flex items-center px-4 py-3 text-xs font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer transition-colors border-b border-slate-50"
+        {/* Collapsible Category Filter & Product Grid (shown on button click) */}
+        {showCatalog && (
+          <div className="mt-3 pt-3 border-t border-slate-100 flex flex-col max-h-[380px]">
+            {/* Custom Category Dropdown Navigation */}
+            <div className="pb-3 flex items-center shrink-0 border-b border-slate-100 relative z-30">
+              <div className="relative w-full sm:w-2/3 lg:w-1/2" ref={categoryContainerRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
+                  className="relative w-full flex items-center bg-white border border-amber-500 shadow-md shadow-amber-500/20 hover:shadow-lg hover:shadow-amber-500/40 hover:border-amber-600 rounded-xl pl-10 pr-10 py-2.5 text-xs font-semibold text-slate-800 cursor-pointer outline-none transition-all"
+                >
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-amber-600">
+                    <i className="fas fa-layer-group text-sm"></i>
+                  </span>
+                  <span className="block truncate">{selectedCategory.name}</span>
+                  <span
+                    className={`absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-amber-600 transition-transform duration-200 ${
+                      isCategoryDropdownOpen ? 'rotate-180' : ''
+                    }`}
                   >
-                    <i className="fas fa-box-open w-6 text-amber-500 text-center"></i>
-                    <span>All Idols & Items Catalog</span>
-                  </div>
+                    <i className="fas fa-chevron-down text-xs"></i>
+                  </span>
+                </button>
 
-                  {/* Dynamic Categories */}
-                  {categories.map((cat) => (
-                    <div
-                      key={cat._id || cat.id}
-                      onClick={() => {
-                        const cid = cat.legacyId || cat.id || cat._id;
-                        setSelectedCategory({ id: cid, name: cat.name });
-                        setIsCategoryDropdownOpen(false);
-                        handleSearch(searchQuery, cid);
-                      }}
-                      className="flex items-center px-4 py-3 text-xs font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer transition-colors border-b border-slate-50 last:border-0"
-                    >
-                      <i className="fas fa-tag w-6 text-slate-400 text-center hover:text-amber-500 transition-colors"></i>
-                      <span>{cat.name}</span>
+                {isCategoryDropdownOpen && (
+                  <div className="absolute z-50 w-full mt-2 bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-200/50 overflow-hidden transition-all duration-200 origin-top">
+                    <div className="max-h-60 overflow-y-auto py-1">
+                      <div
+                        onClick={() => {
+                          setSelectedCategory({ id: 'all', name: 'All Idols & Items Catalog' });
+                          setIsCategoryDropdownOpen(false);
+                          handleSearch(searchQuery, 'all');
+                        }}
+                        className="flex items-center px-4 py-3 text-xs font-bold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer transition-colors border-b border-slate-50"
+                      >
+                        <i className="fas fa-box-open w-6 text-amber-500 text-center"></i>
+                        <span>All Idols & Items Catalog</span>
+                      </div>
+
+                      {categories.map((cat) => (
+                        <div
+                          key={cat._id || cat.id}
+                          onClick={() => {
+                            const cid = cat.legacyId || cat.id || cat._id;
+                            setSelectedCategory({ id: cid, name: cat.name });
+                            setIsCategoryDropdownOpen(false);
+                            handleSearch(searchQuery, cid);
+                          }}
+                          className="flex items-center px-4 py-3 text-xs font-semibold text-slate-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer transition-colors border-b border-slate-50 last:border-0"
+                        >
+                          <i className="fas fa-tag w-6 text-slate-400 text-center hover:text-amber-500 transition-colors"></i>
+                          <span>{cat.name}</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="ml-4 hidden sm:block">
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-              <i className="fas fa-filter text-slate-300 mr-1"></i> Filter Category
-            </span>
-          </div>
-        </div>
-
-        {/* Product Grid (Scrollable) */}
-        <div
-          ref={productGridRef}
-          id="pos-product-grid"
-          className="flex-1 overflow-y-auto pt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 pr-1 content-start pb-4"
-        >
-          {loading || isSearching ? (
-            Array.from({ length: 9 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-[144px] rounded-2xl p-3.5 bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between animate-pulse"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <div className="h-5 w-16 bg-slate-200 rounded-md"></div>
-                    <div className="h-5 w-20 bg-slate-100 rounded-full"></div>
                   </div>
-                  <div className="mt-3 space-y-2">
-                    <div className="h-3.5 bg-slate-200 rounded-md w-4/5"></div>
-                    <div className="h-3 bg-slate-100 rounded-md w-3/5"></div>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between pt-2">
-                  <div className="h-5 w-20 bg-slate-200 rounded-md"></div>
-                  <div className="h-7 w-7 bg-amber-100 rounded-lg"></div>
-                </div>
+                )}
               </div>
-            ))
-          ) : visibleProducts.length === 0 ? (
-            <div className="col-span-full py-16 text-center text-slate-400">
-              <i className="fas fa-box-open text-3xl mb-2 text-slate-300"></i>
-              <p className="font-medium text-slate-600 text-sm">No products found</p>
-              <p className="text-xs mt-1">Try another search keyword or switch category.</p>
+
+              <div className="ml-4 hidden sm:block">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                  <i className="fas fa-filter text-slate-300 mr-1"></i> Filter Category
+                </span>
+              </div>
             </div>
-          ) : (
-            visibleProducts.map((p) => {
-              const inCartQty =
-                cartQtyMap.get(`id:${p.legacyId || p._id}`) ??
-                (p.sku ? cartQtyMap.get(`sku:${p.sku}`) : undefined) ??
-                (p.code ? cartQtyMap.get(`code:${p.code}`) : undefined) ??
-                0;
-              return (
-                <PosProductCard
-                  key={p._id || p.id}
-                  product={p}
-                  inCartQty={inCartQty}
-                  onAdd={addToCart}
-                />
-              );
-            })
-          )}
-        </div>
+
+            {/* Product Grid (Scrollable) */}
+            <div
+              ref={productGridRef}
+              id="pos-product-grid"
+              className="flex-1 overflow-y-auto pt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pr-1 content-start pb-2"
+            >
+              {loading || isSearching ? (
+                Array.from({ length: 8 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-[144px] rounded-2xl p-3.5 bg-white border border-slate-200/80 shadow-xs flex flex-col justify-between animate-pulse"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <div className="h-5 w-16 bg-slate-200 rounded-md"></div>
+                        <div className="h-5 w-20 bg-slate-100 rounded-full"></div>
+                      </div>
+                      <div className="mt-3 space-y-2">
+                        <div className="h-3.5 bg-slate-200 rounded-md w-4/5"></div>
+                        <div className="h-3 bg-slate-100 rounded-md w-3/5"></div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-2">
+                      <div className="h-5 w-20 bg-slate-200 rounded-md"></div>
+                      <div className="h-7 w-7 bg-amber-100 rounded-lg"></div>
+                    </div>
+                  </div>
+                ))
+              ) : visibleProducts.length === 0 ? (
+                <div className="col-span-full py-12 text-center text-slate-400">
+                  <i className="fas fa-box-open text-3xl mb-2 text-slate-300"></i>
+                  <p className="font-medium text-slate-600 text-sm">No products found</p>
+                  <p className="text-xs mt-1">Try another search keyword or switch category.</p>
+                </div>
+              ) : (
+                visibleProducts.map((p) => {
+                  const inCartQty =
+                    cartQtyMap.get(`id:${p.legacyId || p._id}`) ??
+                    (p.sku ? cartQtyMap.get(`sku:${p.sku}`) : undefined) ??
+                    (p.code ? cartQtyMap.get(`code:${p.code}`) : undefined) ??
+                    0;
+                  return (
+                    <PosProductCard
+                      key={p._id || p.id}
+                      product={p}
+                      inCartQty={inCartQty}
+                      onAdd={addToCart}
+                    />
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ======================================================== */}
-      {/* RIGHT SIDE: Reactive Cart & Fast Checkout (35%) */}
+      {/* FULL-WIDTH: Reactive Cart & Fast Checkout */}
       {/* ======================================================== */}
-      <div className="w-full lg:w-[420px] xl:w-[450px] flex flex-col bg-white border border-slate-200 rounded-2xl p-4 shadow-sm shrink-0 overflow-hidden">
+      <div className="w-full flex-1 min-h-0 flex flex-col bg-white border border-slate-200 rounded-2xl p-4 shadow-sm overflow-hidden">
         {/* Customer Live Direct Filling Banner (Mandatory for Billing) */}
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl mb-3 shrink-0">
           <div className="flex items-center justify-between mb-2">
