@@ -119,8 +119,20 @@ export const getTransactions = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 30;
 
-    const filter = {};
-    if (product_id) filter.product_id = Number(product_id);
+    // Exclude orphaned transactions from previously deleted products
+    const existingProducts = await Product.find({}, { _id: 1, legacyId: 1 }).lean();
+    const validIds = [];
+    for (const p of existingProducts) {
+      validIds.push(p._id, String(p._id));
+      if (p.legacyId !== undefined && p.legacyId !== null) {
+        validIds.push(p.legacyId);
+      }
+    }
+
+    const filter = { product_id: { $in: validIds } };
+    if (product_id) {
+      filter.product_id = !isNaN(product_id) ? Number(product_id) : String(product_id);
+    }
 
     const total = await InventoryTransaction.countDocuments(filter);
     const transactions = await InventoryTransaction.find(filter)

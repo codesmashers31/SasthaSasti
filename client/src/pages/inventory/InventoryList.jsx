@@ -23,8 +23,8 @@ export default function InventoryList() {
     try {
       setLoading(true);
       const [invRes, txRes] = await Promise.all([
-        api.get(`/inventory?search=${encodeURIComponent(search)}`),
-        api.get('/inventory/transactions'),
+        api.get(`/inventory?search=${encodeURIComponent(search)}`, { skipCache: true }),
+        api.get('/inventory/transactions', { skipCache: true }),
       ]);
       if (invRes && invRes.data) setStockList(invRes.data);
       if (txRes && txRes.data) setRecentTransactions(txRes.data);

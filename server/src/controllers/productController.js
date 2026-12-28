@@ -684,6 +684,60 @@ export const deleteProduct = async (req, res) => {
     const product = await Product.findByIdAndDelete(req.params.id);
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
 
+    // Remove related inventory transactions so deleted products never linger in /inventory
+    const txOr = [
+      { product_id: product._id },
+      { product_id: String(product._id) },
+    ];
+    if (product.legacyId !== undefined && product.legacyId !== null) {
+      txOr.push({ product_id: product.legacyId });
+    }
+    if (product.sku) {
+      txOr.push(
+        { reference_no: `INIT-${product.sku}` },
+        { reference_no: `EDIT-${product.sku}` },
+        { reference_no: `RESTOCK-${product.sku}` },
+        { reference_no: product.sku }
+      );
+    }
+    await InventoryTransaction.deleteMany({ $or: txOr });
+
+    // Recalculate supplier total_purchased & balance_due from remaining products
+    if (product.supplier_id || product.supplier_name) {
+      let supplier = null;
+      if (product.supplier_id && mongoose.Types.ObjectId.isValid(String(product.supplier_id))) {
+        supplier = await Supplier.findById(product.supplier_id);
+      }
+      if (!supplier && product.supplier_id !== undefined && !isNaN(product.supplier_id)) {
+        supplier = await Supplier.findOne({ legacyId: Number(product.supplier_id) });
+      }
+      if (!supplier && product.supplier_name) {
+        supplier = await Supplier.findOne({ name: product.supplier_name });
+      }
+      if (supplier) {
+        const supOr = [{ supplier_id: supplier._id }, { supplier_id: String(supplier._id) }];
+        if (supplier.legacyId !== undefined && supplier.legacyId !== null) {
+          supOr.push({ supplier_id: supplier.legacyId });
+        }
+        if (supplier.name) {
+          supOr.push({ supplier_name: supplier.name });
+        }
+        const remainingProds = await Product.find({ $or: supOr }).lean();
+        const recalcPurchased = remainingProds.reduce((sum, p) => {
+          const sold = parseInt(p.total_sold_qty) || 0;
+          const stock = parseInt(p.current_stock) || 0;
+          const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
+          const pr = parseFloat(p.piece_rate) || 0;
+          return sum + (pr > 0 ? bought * pr : (parseFloat(p.purchase_price) || 0));
+        }, 0);
+        supplier.total_purchased = Math.round(recalcPurchased * 100) / 100;
+        supplier.balance_due = Math.max(0, Math.round((supplier.total_purchased - (supplier.total_paid || 0)) * 100) / 100);
+        supplier.outstanding_balance = supplier.balance_due;
+        supplier.payment_status = supplier.balance_due <= 0 ? 'Paid' : (supplier.total_paid || 0) > 0 ? 'Partially Paid' : 'Unpaid';
+        await supplier.save();
+      }
+    }
+
     await ActivityLog.create({
       user_id: req.user ? req.user.legacyId || 1 : 1,
       user_name: req.user ? req.user.name : 'System',
