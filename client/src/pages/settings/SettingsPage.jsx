@@ -30,7 +30,7 @@ export default function SettingsPage() {
           ...prev,
           ...s,
           company_name: (s.company_name && !s.company_name.toLowerCase().includes('divya')) ? s.company_name : 'Sastha Sasti Enterprises',
-          invoice_prefix: (s.invoice_prefix && s.invoice_prefix !== 'DIVYA') ? s.invoice_prefix : 'SS',
+          invoice_prefix: (s.invoice_prefix && !s.invoice_prefix.toLowerCase().includes('divya')) ? s.invoice_prefix : 'SS',
         }));
       }
     } catch (err) {
@@ -127,6 +127,29 @@ export default function SettingsPage() {
           </div>
 
           <h3 className="font-semibold text-slate-800 text-sm border-b border-slate-100 pb-3 pt-4">POS Billing Defaults</h3>
+
+          <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex-1">
+              <label className="font-semibold text-amber-900 block mb-1">Billing / Invoice ID Prefix</label>
+              <input
+                type="text"
+                maxLength={10}
+                value={settings.invoice_prefix}
+                onChange={(e) => {
+                  const cleaned = e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+                  setSettings({ ...settings, invoice_prefix: cleaned });
+                }}
+                placeholder="SS"
+                className="w-full sm:w-44 p-2 bg-white border border-amber-300 rounded-lg font-mono font-semibold uppercase text-slate-900 outline-none focus:border-amber-500"
+              />
+            </div>
+            <div className="text-left sm:text-right">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 block">Live Preview</span>
+              <span className="font-mono font-bold text-sm text-amber-900">
+                {(settings.invoice_prefix || 'SS').replace(/-+$/, '')}-1001
+              </span>
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>

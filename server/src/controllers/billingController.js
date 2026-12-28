@@ -88,7 +88,8 @@ export const checkout = async (req, res) => {
 
     // Generate Invoice Number
     const rawPrefix = settingsMap.get('invoice_prefix')?.trim();
-    const prefix = (rawPrefix && rawPrefix !== 'DIVYA') ? rawPrefix : 'SS';
+    const cleanedPrefix = rawPrefix ? rawPrefix.toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/-+$/, '') : '';
+    const prefix = (cleanedPrefix && !cleanedPrefix.toLowerCase().includes('divya')) ? cleanedPrefix : 'SS';
     const invoiceNo = `${prefix}-${1000 + count + 1}`;
     const today = new Date().toISOString().slice(0, 10);
     const nowTime = new Date().toTimeString().slice(0, 8);

@@ -20,7 +20,7 @@ export const getSettings = async (req, res) => {
       // Clean legacy names
       if (s.key === 'company_name' && s.value && s.value.toLowerCase().includes('divya')) {
         settingsMap[s.key] = 'Sastha Sasti Enterprises';
-      } else if (s.key === 'invoice_prefix' && s.value === 'DIVYA') {
+      } else if (s.key === 'invoice_prefix' && (!s.value || s.value.toLowerCase().includes('divya'))) {
         settingsMap[s.key] = 'SS';
       } else {
         settingsMap[s.key] = s.value;
