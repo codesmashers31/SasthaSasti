@@ -4,13 +4,13 @@ import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 
 export default function Layout() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const mainRef = useRef(null);
 
-  // Reset scroll position and close mobile sidebar on route navigation
+  // Reset scroll position and close sidebar on route navigation
   useEffect(() => {
-    setMobileMenuOpen(false);
+    setSidebarOpen(false);
     if (mainRef.current) {
       mainRef.current.scrollTop = 0;
       if (typeof mainRef.current.scrollTo === 'function') {
@@ -26,15 +26,16 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
-      <Navbar onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)} />
+      <Navbar
+        sidebarOpen={sidebarOpen}
+        onToggleMobileMenu={() => setSidebarOpen((prev) => !prev)}
+      />
       <div className="flex flex-1 w-full relative">
-        <Sidebar isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
-        {/* Placeholder to reserve space for desktop fixed sidebar */}
-        <div className="hidden lg:block w-64 shrink-0" aria-hidden="true" />
+        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <main
           ref={mainRef}
           id="main-content-scroll"
-          className={`flex-1 min-w-0 ${
+          className={`flex-1 min-w-0 w-full ${
             isPos
               ? 'p-2 sm:p-3 overflow-y-auto lg:overflow-hidden'
               : 'p-4 sm:p-6'

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../api/client';
 
-export default function Navbar({ onToggleMobileMenu }) {
+export default function Navbar({ sidebarOpen, onToggleMobileMenu }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [companyName, setCompanyName] = useState('Sastha Sasti Enterprises');
@@ -48,10 +48,16 @@ export default function Navbar({ onToggleMobileMenu }) {
         <button
           type="button"
           onClick={onToggleMobileMenu}
-          className="lg:hidden w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-colors"
-          title="Toggle Navigation Menu"
+          className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-colors border ${
+            sidebarOpen
+              ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 border-amber-300'
+              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+          }`}
+          title={sidebarOpen ? 'Hide Side Navigation' : 'Show Side Navigation'}
+          aria-label={sidebarOpen ? 'Hide Side Navigation' : 'Show Side Navigation'}
+          aria-expanded={sidebarOpen}
         >
-          <i className="fas fa-bars text-sm"></i>
+          <i className={`fas ${sidebarOpen ? 'fa-times' : 'fa-bars'} text-sm`}></i>
         </button>
         <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
           <i className="fas fa-store text-amber-600 text-sm"></i>
