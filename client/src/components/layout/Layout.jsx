@@ -32,10 +32,17 @@ export default function Layout() {
       />
       <div className="flex flex-1 w-full relative">
         <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        {/* Smoothly reserve space for desktop sidebar when open so main content shifts right instead of being covered */}
+        <div
+          className={`hidden lg:block shrink-0 transition-all duration-300 ${
+            sidebarOpen ? 'w-64' : 'w-0'
+          }`}
+          aria-hidden="true"
+        />
         <main
           ref={mainRef}
           id="main-content-scroll"
-          className={`flex-1 min-w-0 w-full ${
+          className={`flex-1 min-w-0 w-full transition-all duration-300 ${
             isPos
               ? 'p-2 sm:p-3 overflow-y-auto lg:overflow-hidden'
               : 'p-4 sm:p-6'

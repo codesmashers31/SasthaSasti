@@ -25,16 +25,16 @@ export default function Sidebar({ isOpen, onClose }) {
 
   return (
     <>
-      {/* Backdrop Overlay */}
+      {/* Mobile Backdrop Overlay (desktop pushes content instead of overlaying) */}
       {isOpen && (
         <div
           onClick={onClose}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-30"
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-30 lg:hidden"
         ></div>
       )}
 
       <aside
-        className={`fixed top-0 lg:top-16 bottom-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 h-full lg:h-[calc(100vh-4rem)] overflow-hidden transition-transform duration-300 shadow-xl ${
+        className={`fixed top-0 lg:top-16 bottom-0 left-0 z-40 lg:z-30 w-64 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 h-full lg:h-[calc(100vh-4rem)] overflow-hidden transition-transform duration-300 shadow-xl lg:shadow-none ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
