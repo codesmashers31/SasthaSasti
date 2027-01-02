@@ -1025,9 +1025,9 @@ export default function ProductList() {
   // -------------------------------------------------------------------------
   // Supplier Products Detailed Sheet Modal
   // -------------------------------------------------------------------------
-  const openSupplierSheet = (supplier) => {
+  const openSupplierSheet = (supplier, { entryFilter = '' } = {}) => {
     setSelectedSupplierForSheet(supplier);
-    setSheetEntryFilter('');
+    setSheetEntryFilter(entryFilter);
     setSheetSearch('');
     setSheetStatusFilter('');
     setShowSupplierSheetModal(true);
@@ -1096,72 +1096,88 @@ export default function ProductList() {
     });
   }, [products, deferredProductSearch, productCatFilter, productSupplierFilter, productStockFilter]);
 
-  const filteredSupplierSummaries = useMemo(() => {
+  const getProductEntryKey = useCallback((p) => {
+    const eid = (p.entry_id || '').trim();
+    if (eid) return eid;
+    const d = p.createdAt ? new Date(p.createdAt) : null;
+    if (d && !isNaN(d.getTime())) {
+      const dPart = p.supply_date || d.toISOString().slice(0, 10);
+      const tPart = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      return `DT:${dPart}_${tPart}`;
+    }
+    const eDate = p.supply_date || '';
+    return eDate ? `DATE:${eDate}` : 'LEGACY';
+  }, []);
+
+  const filteredProductEntries = useMemo(() => {
     const groups = new Map();
 
-    for (const product of filteredProducts) {
-      const rawSupplierId = product.supplier_id;
+    for (const p of filteredProducts) {
+      const rawSupplierId = p.supplier_id;
       const supplierId =
         rawSupplierId && typeof rawSupplierId === 'object'
           ? rawSupplierId._id || rawSupplierId.id || rawSupplierId.legacyId
           : rawSupplierId;
-      const supplierName = (product.supplier_name || '').trim();
+      const supplierName = (p.supplier_name || '').trim();
       const supplier =
         (supplierId != null ? supplierLookupMap.byId.get(String(supplierId)) : null) ||
         (supplierName
           ? supplierLookupMap.byName.get(supplierName) ||
             supplierLookupMap.byName.get(supplierName.toLowerCase())
           : null);
-      const name = supplier?.name || supplierName || 'Direct';
-      const key = supplier
-        ? `supplier:${supplier._id || supplier.legacyId || name.toLowerCase()}`
+      const resolvedName = supplier?.name || supplierName || 'Direct';
+      const supplierKey = supplier
+        ? `sup:${supplier._id || supplier.legacyId || resolvedName.toLowerCase()}`
         : supplierId != null
-          ? `supplier:${supplierId}`
-          : `supplier-name:${name.toLowerCase()}`;
-      const currentStock = parseInt(product.current_stock, 10) || 0;
-      const sold = parseInt(product.total_sold_qty, 10) || 0;
-      const recordedPurchased = parseInt(product.total_purchased_qty, 10) || 0;
-      const bought = Math.max(recordedPurchased, currentStock + sold);
-      const purchasePrice = parseFloat(product.purchase_price) || 0;
-      const pieceRate =
-        parseFloat(product.piece_rate) || (bought > 0 ? purchasePrice / bought : purchasePrice);
-      const investment = bought * pieceRate || purchasePrice;
-      const recordedSales = parseFloat(product.total_sales_revenue) || 0;
-      const sales = recordedSales > 0 ? recordedSales : sold * (parseFloat(product.selling_price) || 0);
+          ? `sup:${supplierId}`
+          : `sup-name:${resolvedName.toLowerCase()}`;
 
-      let group = groups.get(key);
+      const entryKey = getProductEntryKey(p);
+      const mapKey = `${supplierKey}::${entryKey}`;
+
+      const createdObj = p.createdAt ? new Date(p.createdAt) : null;
+      const validCreated = createdObj && !isNaN(createdObj.getTime()) ? createdObj : null;
+      const eDate = p.supply_date || (validCreated ? validCreated.toISOString().slice(0, 10) : '');
+
+      let group = groups.get(mapKey);
       if (!group) {
         group = {
-          key,
-          name,
-          supplier: supplier || (name !== 'Direct' ? { _id: supplierId || name, name } : null),
-          products: [],
+          key: mapKey,
+          entryKey,
+          label: (p.entry_id || '').trim(),
+          date: eDate,
+          latestTime: validCreated,
+          supplierName: resolvedName,
+          supplier: supplier || (resolvedName !== 'Direct' ? { _id: supplierId || resolvedName, name: resolvedName } : null),
+          count: 0,
+          sold: 0,
           stock: 0,
-          investment: 0,
-          sales: 0,
+          stockVal: 0,
+          invest: 0,
         };
-        groups.set(key, group);
+        groups.set(mapKey, group);
       }
 
-      group.products.push(product);
-      group.stock += bought;
-      group.investment += investment;
-      group.sales += sales;
+      const sold = parseInt(p.total_sold_qty) || 0;
+      const stock = parseInt(p.current_stock) || 0;
+      const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
+      const sp = parseFloat(p.selling_price) || 0;
+      const pr = parseFloat(p.piece_rate || p.purchase_price) || 0;
+
+      group.count += 1;
+      group.sold += sold;
+      group.stock += stock;
+      group.stockVal += stock * sp;
+      group.invest += bought * pr;
+      if (validCreated && (!group.latestTime || validCreated > group.latestTime)) {
+        group.latestTime = validCreated;
+      }
     }
 
-    const hasProductDetailFilter = Boolean(deferredProductSearch || productCatFilter || productStockFilter);
-    return Array.from(groups.values())
-      .map((group) => {
-        const supplierInvestment = parseFloat(group.supplier?.total_purchased) || 0;
-        return {
-          ...group,
-          investment: !hasProductDetailFilter && supplierInvestment > 0
-            ? supplierInvestment
-            : group.investment,
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [filteredProducts, supplierLookupMap, deferredProductSearch, productCatFilter, productStockFilter]);
+    return Array.from(groups.values()).sort(
+      (a, b) => (b.latestTime?.getTime() || 0) - (a.latestTime?.getTime() || 0)
+    );
+  }, [filteredProducts, supplierLookupMap, getProductEntryKey]);
 
   const filteredSuppliers = useMemo(() => {
     const q = deferredSupplierSearch.toLowerCase();
@@ -1783,7 +1799,7 @@ export default function ProductList() {
             <div>
               <h4 className="text-xl font-semibold text-amber-900">Product Management</h4>
               <p className="text-xs text-amber-600/80 mt-1 font-medium">
-                See purchased stock and combined investment and sales once per seller. Open a seller to view every product.
+                See date & time wise bill entries with sold / in-stock counts directly. Click View to inspect products.
               </p>
             </div>
             <button
@@ -1916,88 +1932,126 @@ export default function ProductList() {
                   <i className="fas fa-undo text-[10px]"></i> Reset Filters
                 </button>
                 <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap">
-                  {filteredSupplierSummaries.length} Suppliers · {filteredProducts.length} Products
+                  {filteredProductEntries.length} {filteredProductEntries.length === 1 ? 'Entry' : 'Entries'} · {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* One row per Supplier — click to open full Date & Time product list */}
-          <div className="overflow-x-auto rounded-xl border border-amber-200">
+          {/* Direct Date & Time Wise Bill Entries Table */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-amber-100/60 text-amber-800 uppercase text-[10px] font-semibold border-b border-amber-200 tracking-wider">
+              <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide">
                 <tr>
-                  <th className="py-3.5 px-4 min-w-[220px]">Supplier</th>
-                  <th className="py-3.5 px-4 text-center min-w-[130px]">Stock</th>
-                  <th className="py-3.5 px-4 text-right min-w-[190px]">Investment / Sales</th>
-                  <th className="py-3.5 px-4 text-right min-w-[130px]">Open</th>
+                  <th className="py-2.5 px-3">Date & Time / Entry ID</th>
+                  <th className="py-2.5 px-3 text-center">Products</th>
+                  <th className="py-2.5 px-3 text-center">Sold / In Stock</th>
+                  <th className="py-2.5 px-3 text-right">Stock Value</th>
+                  <th className="py-2.5 px-3 text-right">Investment</th>
+                  <th className="py-2.5 px-3 text-right">Open</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-amber-100 bg-white">
+              <tbody className="divide-y divide-slate-100 bg-white">
                 {loading ? (
                   Array.from({ length: 4 }).map((_, i) => (
-                    <tr key={i} className="animate-pulse border-b border-amber-50">
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-36 mb-1.5"></div><div className="h-3 bg-slate-100 rounded w-20"></div></td>
-                      <td className="py-4 px-4"><div className="h-5 bg-slate-200 rounded-full w-16 mx-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-28 ml-auto mb-1.5"></div><div className="h-4 bg-slate-100 rounded w-28 ml-auto"></div></td>
-                      <td className="py-4 px-4"><div className="h-7 bg-slate-200 rounded-lg w-24 ml-auto"></div></td>
+                    <tr key={i} className="animate-pulse border-b border-slate-50">
+                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-56"></div></td>
+                      <td className="py-3.5 px-3"><div className="h-5 bg-slate-200 rounded-full w-20 mx-auto"></div></td>
+                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-14 mx-auto"></div></td>
+                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-20 ml-auto"></div></td>
+                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-20 ml-auto"></div></td>
+                      <td className="py-3.5 px-3"><div className="h-7 bg-slate-200 rounded-lg w-16 ml-auto"></div></td>
                     </tr>
                   ))
-                ) : filteredSupplierSummaries.length === 0 ? (
+                ) : filteredProductEntries.length === 0 ? (
                   <tr>
-                    <td colSpan="4" className="py-12 text-center text-amber-400">
+                    <td colSpan="6" className="py-12 text-center text-amber-400">
                       <i className="fas fa-box-open text-3xl mb-3 block text-amber-300"></i>
-                      <p className="font-medium text-amber-700 text-sm">No suppliers found</p>
+                      <p className="font-medium text-amber-700 text-sm">No product entries found</p>
                       <p className="text-xs mt-1">Click "Add Products Detail" to add products under a supplier.</p>
                     </td>
                   </tr>
                 ) : (
-                  filteredSupplierSummaries.map((seller) => (
-                    <tr
-                      key={seller.key}
-                      onClick={() => seller.supplier && openSupplierSheet(seller.supplier)}
-                      className={`hover:bg-amber-50/40 transition-colors ${seller.supplier ? 'cursor-pointer' : ''}`}
-                      title={seller.supplier ? `Click to view products from ${seller.name}` : undefined}
-                    >
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                          <i className="fas fa-truck text-indigo-500 text-xs"></i>
-                          <span>{seller.name}</span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                            {seller.products.length} {seller.products.length === 1 ? 'Product' : 'Products'}
+                  filteredProductEntries.map((ent) => {
+                    const formattedDate = ent.latestTime
+                      ? ent.latestTime.toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : (ent.date
+                          ? new Date(`${ent.date}T00:00:00`).toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })
+                          : 'Earlier');
+                    const formattedTime = ent.latestTime
+                      ? ent.latestTime.toLocaleTimeString('en-IN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })
+                      : '';
+                    return (
+                      <tr
+                        key={ent.key}
+                        onClick={() => ent.supplier && openSupplierSheet(ent.supplier, { entryFilter: ent.entryKey })}
+                        className={`hover:bg-indigo-50/60 transition-colors ${ent.supplier ? 'cursor-pointer' : ''}`}
+                      >
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
+                            <i className="fas fa-calendar-day text-indigo-500 text-xs"></i>
+                            <span>{formattedDate}</span>
+                            {formattedTime && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-mono text-[10px] font-semibold">
+                                {formattedTime}
+                              </span>
+                            )}
+                            {ent.label && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-semibold">
+                                {ent.label}
+                              </span>
+                            )}
+                            <span className="text-[11px] text-slate-500 font-medium inline-flex items-center gap-1 ml-1">
+                              <i className="fas fa-truck text-indigo-400 text-[10px]"></i>
+                              {ent.supplierName}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[10px] whitespace-nowrap">
+                            {ent.count} {ent.count === 1 ? 'Product' : 'Products'}
                           </span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 font-mono font-semibold">
-                          {seller.stock}
-                          <span className="font-sans text-[10px] text-indigo-600">purchased</span>
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-mono">
-                        <div className="text-amber-800 text-xs font-semibold">
-                          Investment: ₹{seller.investment.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </div>
-                        <div className="text-emerald-700 text-xs font-semibold mt-1">
-                          Sales: ₹{seller.sales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        {seller.supplier ? (
-                          <button
-                            type="button"
-                            onClick={() => openSupplierSheet(seller.supplier)}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold transition-colors cursor-pointer"
-                            title={`View all products from ${seller.name}`}
-                          >
-                            <i className="fas fa-folder-open"></i> View products
-                          </button>
-                        ) : (
-                          <span className="text-slate-400 text-[11px]">No supplier assigned</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono whitespace-nowrap">
+                          <span className="text-emerald-700 font-semibold">{ent.sold}</span>
+                          <span className="text-slate-300 mx-1">/</span>
+                          <span className="text-amber-800 font-semibold">{ent.stock}</span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                          ₹{ent.stockVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-semibold text-amber-900 whitespace-nowrap">
+                          ₹{ent.invest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          {ent.supplier ? (
+                            <button
+                              type="button"
+                              onClick={() => openSupplierSheet(ent.supplier, { entryFilter: ent.entryKey })}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1"
+                            >
+                              <span>View</span>
+                              <i className="fas fa-arrow-right text-[9px]"></i>
+                            </button>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

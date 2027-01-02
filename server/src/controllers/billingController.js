@@ -44,12 +44,13 @@ export const checkout = async (req, res) => {
       : (finalCustomerMobile ? Customer.findOne({ mobile: finalCustomerMobile }) : Promise.resolve(null));
 
     const productLookups = items.map((item) => {
+      const mongoId = item._id || item.id;
+      if (mongoId && isMongoId(String(mongoId))) {
+        return Product.findById(mongoId).lean();
+      }
       const itemId = item.product_id || item.id || item._id;
       if (itemId && isMongoId(String(itemId))) {
         return Product.findById(itemId).lean();
-      }
-      if (itemId && !isNaN(itemId)) {
-        return Product.findOne({ legacyId: Number(itemId) }).lean();
       }
       if (item.sku || item.code || item.barcode) {
         return Product.findOne({
@@ -58,6 +59,9 @@ export const checkout = async (req, res) => {
             { barcode: item.barcode || item.code || item.sku },
           ]
         }).lean();
+      }
+      if (itemId && !isNaN(itemId)) {
+        return Product.findOne({ legacyId: Number(itemId) }).lean();
       }
       return Promise.resolve(null);
     });
@@ -155,7 +159,15 @@ export const checkout = async (req, res) => {
       productBulkOps.push({
         updateOne: {
           filter: { _id: prod._id },
-          update: { $set: { current_stock: newStock } },
+          update: {
+            $set: {
+              current_stock: newStock,
+            },
+            $inc: {
+              total_sold_qty: qty,
+              total_sales_revenue: Math.round(itemTotal * 100) / 100,
+            },
+          },
         },
       });
       inventoryLogs.push({
@@ -499,6 +511,11 @@ export const cancelInvoice = async (req, res) => {
       if (prod) {
         const prevStock = prod.current_stock;
         prod.current_stock += item.quantity;
+        prod.total_sold_qty = Math.max(0, (Number(prod.total_sold_qty) || 0) - (Number(item.quantity) || 0));
+        prod.total_sales_revenue = Math.max(
+          0,
+          Math.round(((Number(prod.total_sales_revenue) || 0) - (Number(item.total_amount) || 0)) * 100) / 100
+        );
         await prod.save();
 
         await InventoryTransaction.create({

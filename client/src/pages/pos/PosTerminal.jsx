@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredValue, memo } from 'react';
 import api from '../../api/client';
-import { readSwrCache, writeSwrCache } from '../../utils/swrCache';
+import { readSwrCache, writeSwrCache, removeSwrCache } from '../../utils/swrCache';
+import { printHtml } from '../../utils/printHtml';
 
 const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd }) {
   const totalStock = parseInt(product.current_stock) || 0;
@@ -194,6 +195,16 @@ export default function PosTerminal() {
   const categoryContainerRef = useRef(null);
   const productGridRef = useRef(null);
   const cartListRef = useRef(null);
+  const printBtnRef = useRef(null);
+  const completeBtnRef = useRef(null);
+  const modalStateRef = useRef({});
+  modalStateRef.current = {
+    isPaymentModalOpen,
+    showMobilePromptModal,
+    isCustomerModalOpen,
+    isHeldModalOpen,
+    isCompleteModalOpen,
+  };
 
   // Reset product catalog scroll position when switching categories or searching
   useEffect(() => {
@@ -215,8 +226,19 @@ export default function PosTerminal() {
     };
     document.addEventListener('click', handleOutsideClick);
 
-    // Global POS Keyboard Shortcuts [F2], [F4], [F8], [F9]
+    // Global POS Keyboard Shortcuts [F2], [F4], [F8], [F9], [Alt+Enter]
     const handleKeyDown = (e) => {
+      if (e.altKey && (e.key === 'Enter' || e.code === 'Enter')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const ms = modalStateRef.current;
+        if (ms.isPaymentModalOpen) {
+          completeBtnRef.current?.click();
+        } else if (!ms.showMobilePromptModal && !ms.isCustomerModalOpen && !ms.isHeldModalOpen && !ms.isCompleteModalOpen) {
+          printBtnRef.current?.click();
+        }
+        return;
+      }
       if (e.key === 'F2') {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -373,6 +395,8 @@ export default function PosTerminal() {
       return [
         ...prev,
         {
+          _id: product._id,
+          id: product._id,
           product_id: prodId,
           code: product.barcode || product.code || product.sku,
           sku: product.sku || product.code,
@@ -679,7 +703,8 @@ export default function PosTerminal() {
         setPayAmountCard('');
         setPayAmountUpi('');
 
-        // Refresh stock catalog in background
+        // Refresh stock catalog in background & clear stale Product List cache
+        removeSwrCache('products_list');
         fetchInitialData();
       }
     } catch (err) {
@@ -751,7 +776,8 @@ export default function PosTerminal() {
         setPayAmountCard('');
         setPayAmountUpi('');
 
-        // Refresh stock catalog
+        // Refresh stock catalog & clear stale Product List cache
+        removeSwrCache('products_list');
         fetchInitialData();
 
         if (directMode === 'thermal' || chosenReceiptMode === 'thermal' || chosenReceiptMode === 'both') {
@@ -770,12 +796,11 @@ export default function PosTerminal() {
     }
   };
 
-  // Print Thermal 80mm (Exact match to C:\xampp\htdocs\billing\billingsoftwaregod\app\Views\billing\print-thermal.php)
+  // Print Thermal 80mm via hidden iframe (never blocked by browser popup blocker)
   const printThermalReceipt = (inv = null) => {
-    const targetInvoice = inv || completedInvoice;
+    const isEvent = inv && (inv.nativeEvent || typeof inv.preventDefault === 'function');
+    const targetInvoice = !isEvent && inv ? inv : completedInvoice;
     if (!targetInvoice) return;
-    const printWindow = window.open('', '_blank', 'width=400,height=600');
-    if (!printWindow) return alert('Please allow popups to print receipt.');
 
     const rawDate = targetInvoice.createdAt || targetInvoice.created_at || null;
     const dObj = rawDate ? new Date(rawDate) : new Date();
@@ -814,7 +839,7 @@ export default function PosTerminal() {
     const sMode = (targetInvoice.sales_mode || salesMode || 'OFFLINE').toUpperCase();
     const roundOff = (parseFloat(grandTotal) - (parseFloat(subtotal) - parseFloat(discount) + parseFloat(tax))).toFixed(2);
 
-    printWindow.document.write(`
+    const receiptHtml = `
       <html>
         <head>
           <title>Thermal Receipt ${targetInvoice.invoice_no}</title>
@@ -893,17 +918,10 @@ export default function PosTerminal() {
             <p style="margin: 0; font-weight: bold; letter-spacing: 0.5px;">THANK YOU • VISIT AGAIN</p>
             <p style="margin: 2px 0 0 0; color: #555;">Sacred Idols & Pooja Articles</p>
           </div>
-
-          <script>
-            window.onload = function() {
-              window.print();
-              setTimeout(function() { window.close(); }, 500);
-            };
-          </script>
         </body>
       </html>
-    `);
-    printWindow.document.close();
+    `;
+    printHtml(receiptHtml, { title: `Thermal Receipt ${targetInvoice.invoice_no}` });
   };
 
   const filteredCustomerList = useMemo(() => {
@@ -1515,14 +1533,16 @@ export default function PosTerminal() {
           {/* Compact Action Buttons: 1. Print, 2. WhatsApp, 3. Hold, 4. Split */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
             <button
+              ref={printBtnRef}
               type="button"
+              id="btn-pos-print"
               disabled={isCheckingOut || !cart.length}
               onClick={() => processFastCheckout({ receiptMode: 'thermal', mobile: '' })}
-              title="Directly Print Thermal Receipt"
+              title="Directly Print Thermal Receipt [Alt+Enter]"
               className="bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 font-semibold py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
             >
               <i className="fas fa-print text-[11px]"></i>
-              <span className="truncate">Print</span>
+              <span className="truncate">Print [Alt+↵]</span>
             </button>
 
             <button
@@ -2063,6 +2083,7 @@ export default function PosTerminal() {
                   Cancel
                 </button>
                 <button
+                  ref={completeBtnRef}
                   type="button"
                   disabled={isCheckingOut}
                   onClick={() => processCheckout()}
@@ -2211,7 +2232,7 @@ export default function PosTerminal() {
               {/* Thermal 80mm Print */}
               <button
                 type="button"
-                onClick={printThermalReceipt}
+                onClick={() => printThermalReceipt(completedInvoice)}
                 className="py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1.5 transition-all border border-slate-200 shadow-sm cursor-pointer hover:border-amber-400"
               >
                 <i className="fas fa-receipt text-xl text-amber-600"></i>

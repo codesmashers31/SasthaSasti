@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/client';
+import { printHtml } from '../../utils/printHtml';
 
 export default function CustomerInvoices() {
   const [invoices, setInvoices] = useState([]);
@@ -222,9 +223,6 @@ export default function CustomerInvoices() {
   };
 
   const printThermal = (inv) => {
-    const printWindow = window.open('', '_blank', 'width=400,height=600');
-    if (!printWindow) return alert('Please allow popups to print receipt.');
-
     const dateStr = new Date(inv.invoice_date || inv.created_at).toLocaleString('en-IN');
     const itemsTableRows = (inv.items || []).map((it) => `
       <tr>
@@ -244,7 +242,7 @@ export default function CustomerInvoices() {
     const sMode = (inv.sales_mode || 'OFFLINE').toUpperCase();
     const roundOff = (parseFloat(grandTotal) - (parseFloat(subtotal) - parseFloat(discount) + parseFloat(tax))).toFixed(2);
 
-    printWindow.document.write(`
+    const receiptHtml = `
       <html>
         <head>
           <title>Thermal Receipt ${inv.invoice_no}</title>
@@ -312,23 +310,13 @@ export default function CustomerInvoices() {
             <p style="margin: 0; font-weight: bold; letter-spacing: 0.5px;">THANK YOU • VISIT AGAIN</p>
             <p style="margin: 2px 0 0 0; color: #555;">Sacred Idols & Pooja Articles</p>
           </div>
-
-          <script>
-            window.onload = function() {
-              window.print();
-              setTimeout(function() { window.close(); }, 500);
-            };
-          </script>
         </body>
       </html>
-    `);
-    printWindow.document.close();
+    `;
+    printHtml(receiptHtml, { title: `Thermal Receipt ${inv.invoice_no}` });
   };
 
   const printA4 = (inv) => {
-    const printWindow = window.open('', '_blank', 'width=800,height=900');
-    if (!printWindow) return alert('Please allow popups to print A4 invoice.');
-
     const dateStr = new Date(inv.invoice_date || inv.created_at).toLocaleDateString('en-IN');
     const itemsHtml = (inv.items || []).map((it, idx) => `
       <tr style="border-bottom: 1px solid #e2e8f0;">
@@ -340,7 +328,7 @@ export default function CustomerInvoices() {
       </tr>
     `).join('');
 
-    printWindow.document.write(`
+    const a4Html = `
       <html>
         <head>
           <title>Tax Invoice ${inv.invoice_no}</title>
@@ -401,11 +389,10 @@ export default function CustomerInvoices() {
               <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #047857; font-weight: bold;"><span>Amount Paid:</span><span>₹${parseFloat(inv.paid_amount || inv.grand_total).toFixed(2)}</span></div>
             </div>
           </div>
-          <script>window.onload = function() { window.print(); window.close(); }</script>
         </body>
       </html>
-    `);
-    printWindow.document.close();
+    `;
+    printHtml(a4Html, { title: `Tax Invoice ${inv.invoice_no}` });
   };
 
   return (

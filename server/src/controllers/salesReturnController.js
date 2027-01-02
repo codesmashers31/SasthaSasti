@@ -141,6 +141,11 @@ export const createSalesReturn = async (req, res) => {
       if (prod) {
         const prevStock = prod.current_stock || 0;
         prod.current_stock = prevStock + returnQty;
+        prod.total_sold_qty = Math.max(0, (Number(prod.total_sold_qty) || 0) - returnQty);
+        prod.total_sales_revenue = Math.max(
+          0,
+          Math.round(((Number(prod.total_sales_revenue) || 0) - refundAmt) * 100) / 100
+        );
         await prod.save();
 
         await InventoryTransaction.create({
