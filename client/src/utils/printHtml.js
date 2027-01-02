@@ -66,12 +66,32 @@ export function printHtml(html, { title = 'Print' } = {}) {
       frameDoc.write(html);
       frameDoc.close();
 
-      // Ensure print runs once content is parsed/loaded (avoid double firing)
+      // Wait for embedded images (like the SasthaSasti logo) before printing
+      const waitForImagesAndPrint = () => {
+        const imgs = Array.from(frameDoc.images || []);
+        const pending = imgs.filter((img) => !img.complete);
+        if (pending.length === 0) {
+          setTimeout(triggerPrint, 80);
+          return;
+        }
+        let remaining = pending.length;
+        const done = () => {
+          remaining -= 1;
+          if (remaining <= 0) setTimeout(triggerPrint, 80);
+        };
+        pending.forEach((img) => {
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        });
+        // Safety fallback so print never hangs if an image is slow
+        setTimeout(triggerPrint, 2500);
+      };
+
       if (frameDoc.readyState === 'complete') {
-        setTimeout(triggerPrint, 80);
+        waitForImagesAndPrint();
       } else {
-        iframe.onload = () => setTimeout(triggerPrint, 80);
-        setTimeout(triggerPrint, 500);
+        iframe.onload = waitForImagesAndPrint;
+        setTimeout(waitForImagesAndPrint, 1000);
       }
     } catch (err) {
       console.error('printHtml failed:', err);

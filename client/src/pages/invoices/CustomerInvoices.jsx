@@ -2,11 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/client';
 import { printHtml } from '../../utils/printHtml';
+import { buildThermalReceiptHtml, buildA4InvoiceHtml } from '../../utils/receiptTemplate';
 
 export default function CustomerInvoices() {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState([]);
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -222,176 +226,63 @@ export default function CustomerInvoices() {
     }
   };
 
+  const handleDeleteInvoice = async (id, invNo) => {
+    if (!window.confirm(`Permanently delete Invoice #${invNo}? Stock & sold counts will be reverted automatically.`)) return;
+    try {
+      setDeletingInvoiceId(id);
+      await api.delete(`/billing/invoices/${id}`);
+      setSelectedInvoiceIds((prev) => prev.filter((x) => x !== String(id)));
+      setSelectedInvoice((prev) => (prev && (prev._id || prev.id) === id ? null : prev));
+      alert(`Invoice #${invNo} deleted successfully.`);
+      fetchInvoices();
+    } catch (err) {
+      alert(err.message || 'Failed to delete invoice');
+    } finally {
+      setDeletingInvoiceId(null);
+    }
+  };
+
+  const toggleSelectInvoice = (id) => {
+    const iid = String(id);
+    setSelectedInvoiceIds((prev) =>
+      prev.includes(iid) ? prev.filter((x) => x !== iid) : [...prev, iid]
+    );
+  };
+
+  const toggleSelectAllInvoices = () => {
+    const visIds = invoices.map((inv) => String(inv._id || inv.id)).filter(Boolean);
+    const allSelected = visIds.length > 0 && visIds.every((id) => selectedInvoiceIds.includes(id));
+    if (allSelected) {
+      setSelectedInvoiceIds((prev) => prev.filter((id) => !visIds.includes(id)));
+    } else {
+      setSelectedInvoiceIds((prev) => Array.from(new Set([...prev, ...visIds])));
+    }
+  };
+
+  const handleBulkDeleteInvoices = async () => {
+    if (!selectedInvoiceIds.length) return;
+    if (!window.confirm(`Permanently delete ${selectedInvoiceIds.length} selected invoice(s)? Stock & sold counts will be reverted automatically.`)) return;
+    try {
+      setBulkDeleting(true);
+      const res = await api.post('/billing/invoices/bulk-delete', { ids: selectedInvoiceIds });
+      alert(res?.message || `${selectedInvoiceIds.length} invoice(s) deleted successfully.`);
+      setSelectedInvoiceIds([]);
+      setSelectedInvoice(null);
+      fetchInvoices();
+    } catch (err) {
+      alert(err.message || 'Failed to delete selected invoices');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const printThermal = (inv) => {
-    const dateStr = new Date(inv.invoice_date || inv.created_at).toLocaleString('en-IN');
-    const itemsTableRows = (inv.items || []).map((it) => `
-      <tr>
-        <td style="padding: 3px 0;">${it.name || it.product_name}</td>
-        <td style="padding: 3px 0; text-align: center;">${it.quantity}</td>
-        <td style="padding: 3px 0; text-align: right;">${parseFloat(it.unit_price).toFixed(0)}</td>
-        <td style="padding: 3px 0; text-align: right; font-weight: bold;">${parseFloat(it.total || (it.quantity * it.unit_price)).toFixed(2)}</td>
-      </tr>
-    `).join('');
-
-    const subtotal = parseFloat(inv.subtotal || 0).toFixed(2);
-    const discount = parseFloat(inv.discount_amount || 0).toFixed(2);
-    const tax = parseFloat(inv.tax_amount || 0).toFixed(2);
-    const grandTotal = parseFloat(inv.grand_total || 0).toFixed(2);
-    const paidAmount = parseFloat(inv.paid_amount || inv.grand_total || 0).toFixed(2);
-    const payMethod = (inv.payment_method || 'CASH').toUpperCase();
-    const sMode = (inv.sales_mode || 'OFFLINE').toUpperCase();
-    const roundOff = (parseFloat(grandTotal) - (parseFloat(subtotal) - parseFloat(discount) + parseFloat(tax))).toFixed(2);
-
-    const receiptHtml = `
-      <html>
-        <head>
-          <title>Thermal Receipt ${inv.invoice_no}</title>
-          <style>
-            @page { size: 80mm auto; margin: 0; }
-            body { font-family: monospace, Courier, monospace; font-size: 11px; line-height: 1.25; width: 72mm; margin: 0 auto; padding: 8px; color: #000; background: #fff; }
-            .text-center { text-align: center; }
-            .divider-dashed { border-top: 1px dashed #000; margin: 6px 0; }
-            .divider-solid { border-top: 2px solid #000; margin: 6px 0; }
-            .flex-between { display: flex; justify-content: space-between; }
-            .bold { font-weight: bold; }
-            table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 10px; }
-            th { border-bottom: 1px solid #000; padding: 2px 0; }
-            @media print { body { width: 100%; margin: 0; padding: 4px; } }
-          </style>
-        </head>
-        <body>
-          <div class="text-center" style="padding-bottom: 6px; border-bottom: 1px dashed #000;">
-            <h2 style="margin: 0; font-size: 15px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
-              ${(storeSettings.company_name || 'SASTHA SASTI ENTERPRISES').toUpperCase()}
-            </h2>
-            ${storeSettings.company_address ? `<p style="margin: 2px 0; font-size: 10px;">${storeSettings.company_address}</p>` : ''}
-            ${storeSettings.company_phone ? `<p style="margin: 2px 0; font-size: 10px;">Ph: ${storeSettings.company_phone}</p>` : ''}
-            ${storeSettings.company_gstin ? `<p style="margin: 2px 0; font-size: 10px;">GSTIN: ${storeSettings.company_gstin}</p>` : ''}
-          </div>
-
-          <div style="padding: 6px 0; border-bottom: 1px dashed #000; font-size: 10px; line-height: 1.4;">
-            <div class="flex-between"><span>Bill No:</span><strong>${inv.invoice_no}</strong></div>
-            <div class="flex-between"><span>Date/Time:</span><span>${dateStr}</span></div>
-            <div class="flex-between"><span>Customer:</span><span class="bold">${inv.customer_name || 'Walk-in Retail Customer'}</span></div>
-            <div class="flex-between"><span>Customer Mobile:</span><strong style="letter-spacing: 0.5px;">${inv.customer_mobile || 'N/A'}</strong></div>
-          </div>
-
-          <!-- Items Table -->
-          <table>
-            <thead>
-              <tr>
-                <th style="text-align: left;">Item</th>
-                <th style="text-align: center; width: 28px;">Qty</th>
-                <th style="text-align: right; width: 44px;">Rate</th>
-                <th style="text-align: right; width: 50px;">Total</th>
-              </tr>
-            </thead>
-            <tbody style="border-bottom: 1px dashed #000;">
-              ${itemsTableRows}
-            </tbody>
-          </table>
-
-          <div style="padding: 4px 0; font-size: 10px; line-height: 1.4;">
-            <div class="flex-between"><span>Subtotal:</span><span>₹${subtotal}</span></div>
-            ${parseFloat(discount) > 0 ? `<div class="flex-between"><span>Discount:</span><span>-₹${discount}</span></div>` : ''}
-            <div class="flex-between"><span>GST Tax (0%):</span><span>₹${tax}</span></div>
-            ${parseFloat(roundOff) !== 0 ? `<div class="flex-between"><span>Round-off:</span><span>${parseFloat(roundOff) >= 0 ? '+' : ''}₹${roundOff}</span></div>` : ''}
-            <div class="flex-between bold" style="font-size: 13px; padding-top: 4px; margin-top: 3px; border-top: 1px dashed #000;">
-              <span>NET TOTAL:</span>
-              <span>₹${grandTotal}</span>
-            </div>
-            <div class="flex-between" style="padding-top: 3px;">
-              <span>Paid (${payMethod} • ${sMode}):</span>
-              <span class="bold">₹${paidAmount}</span>
-            </div>
-          </div>
-
-          <div class="text-center" style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #000; font-size: 9px;">
-            <p style="margin: 0; font-weight: bold; letter-spacing: 0.5px;">THANK YOU • VISIT AGAIN</p>
-            <p style="margin: 2px 0 0 0; color: #555;">Sacred Idols & Pooja Articles</p>
-          </div>
-        </body>
-      </html>
-    `;
+    const receiptHtml = buildThermalReceiptHtml(inv, storeSettings);
     printHtml(receiptHtml, { title: `Thermal Receipt ${inv.invoice_no}` });
   };
 
   const printA4 = (inv) => {
-    const dateStr = new Date(inv.invoice_date || inv.created_at).toLocaleDateString('en-IN');
-    const itemsHtml = (inv.items || []).map((it, idx) => `
-      <tr style="border-bottom: 1px solid #e2e8f0;">
-        <td style="padding: 8px 10px;">${idx + 1}</td>
-        <td style="padding: 8px 10px; font-weight: bold;">${it.name || it.product_name}</td>
-        <td style="padding: 8px 10px; text-align: center;">${it.quantity}</td>
-        <td style="padding: 8px 10px; text-align: right;">₹${parseFloat(it.unit_price).toFixed(2)}</td>
-        <td style="padding: 8px 10px; text-align: right; font-weight: bold;">₹${parseFloat(it.total || (it.quantity * it.unit_price)).toFixed(2)}</td>
-      </tr>
-    `).join('');
-
-    const a4Html = `
-      <html>
-        <head>
-          <title>Tax Invoice ${inv.invoice_no}</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; color: #1e293b; padding: 24px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-            th { background: #f8fafc; font-size: 11px; text-transform: uppercase; color: #64748b; padding: 8px 10px; text-align: left; }
-            .header { display: flex; justify-content: space-between; border-bottom: 2px solid #d97706; padding-bottom: 16px; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div>
-              <h1 style="color: #b45309; margin: 0; font-size: 22px;">${(storeSettings.company_name || 'SASTHA SASTI ENTERPRISES').toUpperCase()}</h1>
-              ${storeSettings.company_address ? `<p style="margin: 3px 0; font-size: 12px; color: #64748b;">${storeSettings.company_address}</p>` : ''}
-              ${storeSettings.company_gstin ? `<p style="margin: 3px 0; font-size: 11px;">GSTIN: ${storeSettings.company_gstin}</p>` : ''}
-              ${storeSettings.company_phone ? `<p style="margin: 3px 0; font-size: 11px;">Ph: ${storeSettings.company_phone}</p>` : ''}
-            </div>
-            <div style="text-align: right;">
-              <h2 style="margin: 0; font-size: 18px; color: #0f172a;">TAX INVOICE</h2>
-              <p style="margin: 3px 0; font-family: monospace; font-weight: bold; color: #b45309;">${inv.invoice_no}</p>
-              <p style="margin: 3px 0; font-size: 11px;">Date: ${dateStr}</p>
-            </div>
-          </div>
-
-          <div style="margin-top: 16px; display: flex; justify-content: space-between; background: #f8fafc; padding: 12px; border-radius: 8px;">
-            <div>
-              <span style="font-size: 10px; text-transform: uppercase; font-weight: bold; color: #94a3b8;">Billed To</span>
-              <p style="margin: 3px 0; font-weight: bold; font-size: 14px;">${inv.customer_name || 'Anonymous User'}</p>
-              <p style="margin: 2px 0; font-size: 12px; color: #64748b;">Phone: ${inv.customer_mobile || '—'}</p>
-            </div>
-            <div style="text-align: right;">
-              <span style="font-size: 10px; text-transform: uppercase; font-weight: bold; color: #94a3b8;">Payment Details</span>
-              <p style="margin: 3px 0; font-weight: bold; text-transform: uppercase; color: #047857;">${inv.payment_status || 'Paid'}</p>
-              <p style="margin: 2px 0; font-size: 12px; color: #64748b;">Mode: ${inv.payment_method || 'Cash'}</p>
-            </div>
-          </div>
-
-          <table>
-            <thead>
-              <tr>
-                <th style="width: 40px;">#</th>
-                <th>Item Description</th>
-                <th style="text-align: center; width: 60px;">Qty</th>
-                <th style="text-align: right; width: 120px;">Unit Rate</th>
-                <th style="text-align: right; width: 120px;">Amount</th>
-              </tr>
-            </thead>
-            <tbody>${itemsHtml}</tbody>
-          </table>
-
-          <div style="margin-top: 20px; display: flex; justify-content: flex-end;">
-            <div style="width: 260px; font-size: 13px;">
-              <div style="display: flex; justify-content: space-between; padding: 4px 0;"><span>Subtotal:</span><span>₹${parseFloat(inv.subtotal).toFixed(2)}</span></div>
-              <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #e11d48;"><span>Discount:</span><span>-₹${parseFloat(inv.discount_amount || 0).toFixed(2)}</span></div>
-              <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #2563eb;"><span>GST Tax:</span><span>₹${parseFloat(inv.tax_amount || 0).toFixed(2)}</span></div>
-              <div style="display: flex; justify-content: space-between; padding: 8px 0; font-size: 16px; font-weight: bold; border-top: 2px solid #0f172a;"><span>Grand Total:</span><span>₹${parseFloat(inv.grand_total).toFixed(2)}</span></div>
-              <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #047857; font-weight: bold;"><span>Amount Paid:</span><span>₹${parseFloat(inv.paid_amount || inv.grand_total).toFixed(2)}</span></div>
-            </div>
-          </div>
-        </body>
-      </html>
-    `;
+    const a4Html = buildA4InvoiceHtml(inv, storeSettings);
     printHtml(a4Html, { title: `Tax Invoice ${inv.invoice_no}` });
   };
 
@@ -602,12 +493,49 @@ export default function CustomerInvoices() {
         </form>
       </div>
 
+      {/* Bulk Delete Action Bar */}
+      {selectedInvoiceIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs shadow-xs">
+          <span className="font-semibold text-rose-800 flex items-center gap-2">
+            <i className="fas fa-check-square text-rose-600"></i>
+            {selectedInvoiceIds.length} invoice(s) selected
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedInvoiceIds([])}
+              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-semibold cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              disabled={bulkDeleting}
+              onClick={handleBulkDeleteInvoices}
+              className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <i className={`fas ${bulkDeleting ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`}></i>
+              Delete Selected ({selectedInvoiceIds.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Invoices Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
             <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
               <tr>
+                <th className="py-3 px-3 w-10 text-center">
+                  <input
+                    type="checkbox"
+                    checked={invoices.length > 0 && invoices.every((inv) => selectedInvoiceIds.includes(String(inv._id || inv.id)))}
+                    onChange={toggleSelectAllInvoices}
+                    className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                    title="Select All Invoices"
+                  />
+                </th>
                 <th className="py-3 px-4 font-semibold text-slate-700">Invoice No</th>
                 <th className="py-3 px-4 font-semibold text-slate-700">Date & Time</th>
                 <th className="py-3 px-4 font-semibold text-slate-700">Customer Details</th>
@@ -621,27 +549,37 @@ export default function CustomerInvoices() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                  <td colSpan="9" className="py-12 text-center text-slate-400">
                     <i className="fas fa-spinner fa-spin text-2xl text-amber-600 mb-2"></i>
                     <p className="text-xs">Loading sales invoices...</p>
                   </td>
                 </tr>
               ) : invoices.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                  <td colSpan="9" className="py-12 text-center text-slate-400">
                     <i className="fas fa-file-invoice text-3xl mb-2 text-slate-300 block"></i>
                     <p className="font-medium text-slate-600 text-sm">No customer invoices found</p>
                   </td>
                 </tr>
               ) : (
                 invoices.map((inv) => {
+                  const invId = inv._id || inv.id;
+                  const isSelected = selectedInvoiceIds.includes(String(invId));
                   const gTotal = parseFloat(inv.grand_total) || 0;
                   const pTotal = parseFloat(inv.paid_amount) || 0;
                   const bDue = Math.max(0, gTotal - pTotal);
                   const status = inv.status === 'cancelled' ? 'cancelled' : bDue <= 0.01 ? 'paid' : pTotal > 0 ? 'partial' : 'unpaid';
 
                   return (
-                    <tr key={inv._id || inv.id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={invId} className={`transition-colors ${isSelected ? 'bg-rose-50/50' : 'hover:bg-slate-50'}`}>
+                      <td className="py-3 px-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectInvoice(invId)}
+                          className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                        />
+                      </td>
                       <td className="py-3 px-4 font-mono font-semibold text-amber-800">
                         {inv.invoice_no}
                       </td>
@@ -734,13 +672,22 @@ export default function CustomerInvoices() {
                         {status !== 'cancelled' && (
                           <button
                             type="button"
-                            onClick={() => handleCancelInvoice(inv._id || inv.id, inv.invoice_no)}
+                            onClick={() => handleCancelInvoice(invId, inv.invoice_no)}
                             title="Cancel Invoice"
-                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs cursor-pointer"
+                            className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs cursor-pointer"
                           >
                             <i className="fas fa-ban"></i>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={deletingInvoiceId === invId}
+                          onClick={() => handleDeleteInvoice(invId, inv.invoice_no)}
+                          title="Delete Invoice"
+                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 text-xs cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          <i className={`fas ${deletingInvoiceId === invId ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`}></i>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -939,6 +886,14 @@ export default function CustomerInvoices() {
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={deletingInvoiceId === (selectedInvoice._id || selectedInvoice.id)}
+                  onClick={() => handleDeleteInvoice(selectedInvoice._id || selectedInvoice.id, selectedInvoice.invoice_no)}
+                  className="px-4 py-2 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 rounded-xl text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 transition-colors mr-auto"
+                >
+                  <i className="fas fa-trash-alt mr-1"></i> Delete Bill
+                </button>
                 <button
                   type="button"
                   onClick={() => printThermal(selectedInvoice)}

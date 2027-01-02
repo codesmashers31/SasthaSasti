@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, useDeferredVa
 import api from '../../api/client';
 import { readSwrCache, writeSwrCache, removeSwrCache } from '../../utils/swrCache';
 import { printHtml } from '../../utils/printHtml';
+import { buildThermalReceiptHtml } from '../../utils/receiptTemplate';
 
 const PosProductCard = memo(function PosProductCard({ product, inCartQty, onAdd }) {
   const totalStock = parseInt(product.current_stock) || 0;
@@ -802,125 +803,7 @@ export default function PosTerminal() {
     const targetInvoice = !isEvent && inv ? inv : completedInvoice;
     if (!targetInvoice) return;
 
-    const rawDate = targetInvoice.createdAt || targetInvoice.created_at || null;
-    const dObj = rawDate ? new Date(rawDate) : new Date();
-    const validDateObj = isNaN(dObj.getTime()) ? new Date() : dObj;
-    const dateOnlyStr = targetInvoice.invoice_date
-      ? new Date(`${targetInvoice.invoice_date}T00:00:00`).toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        })
-      : validDateObj.toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        });
-    const timeOnlyStr = validDateObj.toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-    const itemsTableRows = (targetInvoice.items || []).map((it) => `
-      <tr>
-        <td style="padding: 3px 0;">${it.name || it.product_name}</td>
-        <td style="padding: 3px 0; text-align: center;">${it.quantity}</td>
-        <td style="padding: 3px 0; text-align: right;">${parseFloat(it.unit_price).toFixed(0)}</td>
-        <td style="padding: 3px 0; text-align: right; font-weight: bold;">${parseFloat(it.total || (it.quantity * it.unit_price)).toFixed(2)}</td>
-      </tr>
-    `).join('');
-
-    const subtotal = parseFloat(targetInvoice.subtotal || 0).toFixed(2);
-    const discount = parseFloat(targetInvoice.overall_discount_amount || targetInvoice.item_discount_total || 0).toFixed(2);
-    const tax = parseFloat(targetInvoice.tax_total || targetInvoice.taxable_amount || 0).toFixed(2);
-    const grandTotal = parseFloat(targetInvoice.grand_total || 0).toFixed(2);
-    const paidAmount = parseFloat(targetInvoice.paid_amount || targetInvoice.grand_total || 0).toFixed(2);
-    const payMethod = (targetInvoice.payment_method || 'CASH').toUpperCase();
-    const sMode = (targetInvoice.sales_mode || salesMode || 'OFFLINE').toUpperCase();
-    const roundOff = (parseFloat(grandTotal) - (parseFloat(subtotal) - parseFloat(discount) + parseFloat(tax))).toFixed(2);
-
-    const receiptHtml = `
-      <html>
-        <head>
-          <title>Thermal Receipt ${targetInvoice.invoice_no}</title>
-          <style>
-            @page { size: 80mm auto; margin: 0; }
-            body { font-family: monospace, Courier, monospace; font-size: 11px; line-height: 1.25; width: 72mm; margin: 0 auto; padding: 8px; color: #000; background: #fff; }
-            .text-center { text-align: center; }
-            .divider-dashed { border-top: 1px dashed #000; margin: 6px 0; }
-            .divider-solid { border-top: 2px solid #000; margin: 6px 0; }
-            .flex-between { display: flex; justify-content: space-between; }
-            .bold { font-weight: bold; }
-            table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 10px; }
-            th { border-bottom: 1px solid #000; padding: 2px 0; }
-            @media print { body { width: 100%; margin: 0; padding: 4px; } }
-          </style>
-        </head>
-        <body>
-          <div class="text-center" style="padding-bottom: 6px; border-bottom: 1px dashed #000;">
-            <h2 style="margin: 0; font-size: 15px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
-              ${(storeSettings.company_name || 'SASTHA SASTI ENTERPRISES').toUpperCase()}
-            </h2>
-            ${storeSettings.company_address ? `<p style="margin: 2px 0; font-size: 10px;">${storeSettings.company_address}</p>` : ''}
-            ${storeSettings.company_phone ? `<p style="margin: 2px 0; font-size: 10px;">Ph: ${storeSettings.company_phone}</p>` : ''}
-            ${storeSettings.company_gstin ? `<p style="margin: 2px 0; font-size: 10px;">GSTIN: ${storeSettings.company_gstin}</p>` : ''}
-          </div>
-
-          <div style="padding: 6px 0; border-bottom: 1px dashed #000; font-size: 10px; line-height: 1.4;">
-            <div class="flex-between"><span>Bill No:</span><strong>${targetInvoice.invoice_no}</strong></div>
-            <div class="flex-between"><span>Date:</span><span>${dateOnlyStr}</span></div>
-            <div class="flex-between"><span>Time:</span><span>${timeOnlyStr}</span></div>
-            <div class="flex-between"><span>Customer:</span><span class="bold">${targetInvoice.customer_name || 'Walk-in Retail Customer'}</span></div>
-            <div class="flex-between"><span>Customer Mobile:</span><strong style="letter-spacing: 0.5px;">${targetInvoice.customer_mobile || 'N/A'}</strong></div>
-          </div>
-
-          <!-- Items Table -->
-          <table>
-            <thead>
-              <tr>
-                <th style="text-align: left;">Item</th>
-                <th style="text-align: center; width: 28px;">Qty</th>
-                <th style="text-align: right; width: 44px;">Rate</th>
-                <th style="text-align: right; width: 50px;">Total</th>
-              </tr>
-            </thead>
-            <tbody style="border-bottom: 1px dashed #000;">
-              ${itemsTableRows}
-            </tbody>
-          </table>
-
-          <div style="padding: 4px 0; font-size: 10px; line-height: 1.4;">
-            <div class="flex-between"><span>Subtotal:</span><span>₹${subtotal}</span></div>
-            ${parseFloat(discount) > 0 ? `<div class="flex-between"><span>Discount:</span><span>-₹${discount}</span></div>` : ''}
-            <div class="flex-between"><span>GST Tax (0%):</span><span>₹${tax}</span></div>
-            ${parseFloat(roundOff) !== 0 ? `<div class="flex-between"><span>Round-off:</span><span>${parseFloat(roundOff) >= 0 ? '+' : ''}₹${roundOff}</span></div>` : ''}
-            <div class="flex-between bold" style="font-size: 13px; padding-top: 4px; margin-top: 3px; border-top: 1px dashed #000;">
-              <span>NET TOTAL:</span>
-              <span>₹${grandTotal}</span>
-            </div>
-            <div class="flex-between" style="padding-top: 3px;">
-              <span>Paid (${payMethod} • ${sMode}):</span>
-              <span class="bold">₹${paidAmount}</span>
-            </div>
-            ${(targetInvoice.change_amount > 0 || (targetInvoice.tendered_amount > targetInvoice.grand_total)) ? `
-            <div class="flex-between" style="padding-top: 2px;">
-              <span>Tendered / Received:</span>
-              <span class="bold">₹${parseFloat(targetInvoice.tendered_amount || targetInvoice.paid_amount).toFixed(2)}</span>
-            </div>
-            <div class="flex-between bold" style="padding-top: 2px; color: #000;">
-              <span>Change Returned:</span>
-              <span>₹${parseFloat(targetInvoice.change_amount || 0).toFixed(2)}</span>
-            </div>
-            ` : ''}
-          </div>
-
-          <div class="text-center" style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #000; font-size: 9px;">
-            <p style="margin: 0; font-weight: bold; letter-spacing: 0.5px;">THANK YOU • VISIT AGAIN</p>
-            <p style="margin: 2px 0 0 0; color: #555;">Sacred Idols & Pooja Articles</p>
-          </div>
-        </body>
-      </html>
-    `;
+    const receiptHtml = buildThermalReceiptHtml(targetInvoice, storeSettings, salesMode);
     printHtml(receiptHtml, { title: `Thermal Receipt ${targetInvoice.invoice_no}` });
   };
 

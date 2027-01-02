@@ -551,3 +551,133 @@ export const cancelInvoice = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+const revertAndRemoveInvoice = async (invoice) => {
+  const isMongoId = (id) => typeof id === 'string' && id.length === 24 && /^[0-9a-fA-F]{24}$/.test(id);
+
+  // Restore inventory & decrement sold stats only if invoice wasn't already cancelled
+  if (invoice.status !== 'cancelled') {
+    for (const item of invoice.items || []) {
+      let prod = null;
+      const pid = item.product_id ? String(item.product_id) : '';
+      if (isMongoId(pid)) {
+        prod = await Product.findById(pid);
+      }
+      if (!prod && item.product_code) {
+        prod = await Product.findOne({ sku: item.product_code });
+      }
+      if (!prod && pid && !isNaN(pid)) {
+        prod = await Product.findOne({ legacyId: Number(pid) });
+      }
+      if (!prod && item.product_name) {
+        prod = await Product.findOne({ name: item.product_name });
+      }
+      if (prod) {
+        const qty = Number(item.quantity) || 0;
+        prod.current_stock = (Number(prod.current_stock) || 0) + qty;
+        prod.total_sold_qty = Math.max(0, (Number(prod.total_sold_qty) || 0) - qty);
+        prod.total_sales_revenue = Math.max(
+          0,
+          Math.round(((Number(prod.total_sales_revenue) || 0) - (Number(item.total_amount) || 0)) * 100) / 100
+        );
+        await prod.save();
+      }
+    }
+
+    // Reverse customer due balance if any
+    if ((Number(invoice.balance_amount) || 0) > 0 && invoice.customer_id) {
+      let cust = null;
+      const cid = String(invoice.customer_id);
+      if (isMongoId(cid)) cust = await Customer.findById(cid);
+      else if (!isNaN(cid)) cust = await Customer.findOne({ legacyId: Number(cid) });
+      if (cust) {
+        cust.current_balance = Math.max(0, (Number(cust.current_balance) || 0) - (Number(invoice.balance_amount) || 0));
+        await cust.save();
+      }
+    }
+
+    // Reverse account balance if money was recorded for this invoice
+    const paidAmt = Number(invoice.paid_amount) || 0;
+    if (paidAmt > 0) {
+      const accTx = await AccountTransaction.findOne({ reference_type: 'invoice', reference_no: invoice.invoice_no });
+      if (accTx) {
+        const aid = accTx.account_id ? String(accTx.account_id) : '';
+        let account = null;
+        if (isMongoId(aid)) account = await Account.findById(aid);
+        else if (aid && !isNaN(aid)) account = await Account.findOne({ legacyId: Number(aid) });
+        if (account) {
+          account.current_balance = (Number(account.current_balance) || 0) - (Number(accTx.amount) || paidAmt);
+          await account.save();
+        }
+      }
+    }
+  }
+
+  // Clean up related records and delete the invoice
+  await Promise.all([
+    InventoryTransaction.deleteMany({ reference_no: invoice.invoice_no }),
+    AccountTransaction.deleteMany({ reference_type: 'invoice', reference_no: invoice.invoice_no }),
+    Payment.deleteMany({ invoice_id: invoice._id }),
+    Invoice.findByIdAndDelete(invoice._id),
+  ]);
+};
+
+export const deleteInvoice = async (req, res) => {
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+
+    const invNo = invoice.invoice_no;
+    await revertAndRemoveInvoice(invoice);
+
+    await ActivityLog.create({
+      user_id: req.user ? req.user.legacyId || 1 : 1,
+      user_name: req.user ? req.user.name : 'System',
+      action: 'delete',
+      module: 'billing',
+      reference_code: invNo,
+      description: `Deleted invoice ${invNo} and reverted stock/sold counts`,
+    });
+
+    res.json({ success: true, message: `Invoice ${invNo} deleted successfully.` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to delete invoice: ' + err.message });
+  }
+};
+
+export const bulkDeleteInvoices = async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [...new Set(rawIds.filter(Boolean).map(String))];
+    const validObjectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    if (!validObjectIds.length) {
+      return res.status(400).json({ success: false, message: 'No valid invoice IDs selected.' });
+    }
+
+    const invoices = await Invoice.find({ _id: { $in: validObjectIds } });
+    if (!invoices.length) {
+      return res.status(404).json({ success: false, message: 'Selected invoices not found.' });
+    }
+
+    for (const inv of invoices) {
+      await revertAndRemoveInvoice(inv);
+    }
+
+    await ActivityLog.create({
+      user_id: req.user ? req.user.legacyId || 1 : 1,
+      user_name: req.user ? req.user.name : 'System',
+      action: 'delete',
+      module: 'billing',
+      reference_code: `BULK-${invoices.length}`,
+      description: `Bulk deleted ${invoices.length} invoice(s) and reverted stock/sold counts`,
+    });
+
+    res.json({
+      success: true,
+      deletedCount: invoices.length,
+      message: `${invoices.length} invoice(s) deleted successfully.`,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to delete invoices: ' + err.message });
+  }
+};

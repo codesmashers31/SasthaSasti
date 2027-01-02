@@ -463,6 +463,69 @@ export const deleteSupplier = async (req, res) => {
   }
 };
 
+export const bulkDeleteSuppliers = async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [...new Set(rawIds.filter(Boolean).map(String))];
+    if (!ids.length) {
+      return res.status(400).json({ success: false, message: 'No suppliers selected for deletion.' });
+    }
+
+    const orClauses = [];
+    for (const id of ids) {
+      if (/^[0-9a-fA-F]{24}$/.test(id)) orClauses.push({ _id: id });
+      else if (!isNaN(id)) orClauses.push({ legacyId: Number(id) });
+      else orClauses.push({ supplier_code: id });
+    }
+
+    const toDelete = await Supplier.find({ $or: orClauses }).lean();
+    if (!toDelete.length) {
+      return res.status(404).json({ success: false, message: 'Selected suppliers not found.' });
+    }
+
+    const suppMongoIds = toDelete.map((s) => s._id);
+    const suppStringIds = toDelete.map((s) => String(s._id));
+    const suppLegacyIds = toDelete.map((s) => s.legacyId).filter((v) => v !== undefined && v !== null);
+
+    const prodOr = [
+      { supplier_id: { $in: [...suppMongoIds, ...suppStringIds, ...suppLegacyIds] } },
+    ];
+    const prodList = await Product.find({ $or: prodOr }).lean();
+    if (prodList.length) {
+      const pIds = prodList.map((p) => p._id);
+      const txPIds = prodList.flatMap((p) => [p._id, String(p._id), ...(p.legacyId != null ? [p.legacyId] : [])]);
+      const txRefs = prodList.flatMap((p) => (p.sku ? [`INIT-${p.sku}`, `EDIT-${p.sku}`, `RESTOCK-${p.sku}`, p.sku] : []));
+      await Product.deleteMany({ _id: { $in: pIds } });
+      if (txPIds.length || txRefs.length) {
+        const txOr = [];
+        if (txPIds.length) txOr.push({ product_id: { $in: txPIds } });
+        if (txRefs.length) txOr.push({ reference_no: { $in: txRefs } });
+        await InventoryTransaction.deleteMany({ $or: txOr });
+      }
+    }
+
+    await Supplier.deleteMany({ _id: { $in: suppMongoIds } });
+
+    await ActivityLog.create({
+      user_id: req.user ? req.user.legacyId || 1 : 1,
+      user_name: req.user ? req.user.name : 'System',
+      action: 'delete',
+      module: 'suppliers',
+      reference_code: `BULK-${toDelete.length}`,
+      description: `Bulk deleted ${toDelete.length} supplier(s) and ${prodList.length} associated product(s)`,
+    });
+
+    res.json({
+      success: true,
+      deletedCount: toDelete.length,
+      deletedProductsCount: prodList.length,
+      message: `${toDelete.length} supplier(s) deleted successfully.`,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to delete suppliers: ' + err.message });
+  }
+};
+
 export const getSupplierInvoices = async (req, res) => {
   try {
     const search = req.query.search ? req.query.search.trim() : '';

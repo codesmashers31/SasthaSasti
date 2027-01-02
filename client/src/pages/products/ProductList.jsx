@@ -13,6 +13,10 @@ export default function ProductList() {
   const [isSavingQuickSupplier, setIsSavingQuickSupplier] = useState(false);
   const [deletingSupplierId, setDeletingSupplierId] = useState(null);
   const [deletingProductId, setDeletingProductId] = useState(null);
+  const [selectedSupplierIds, setSelectedSupplierIds] = useState([]);
+  const [selectedProductIds, setSelectedProductIds] = useState([]);
+  const [bulkDeletingSuppliers, setBulkDeletingSuppliers] = useState(false);
+  const [bulkDeletingProducts, setBulkDeletingProducts] = useState(false);
 
   // Data State (Instant SWR hydration from localStorage for 0ms initial paint)
   const [products, setProducts] = useState(() => readSwrCache('products_list') || readSwrCache('sastha_pos_catalog') || []);
@@ -919,12 +923,45 @@ export default function ProductList() {
     try {
       setDeletingSupplierId(id);
       await api.delete(`/suppliers/${id}`);
+      setSelectedSupplierIds((prev) => prev.filter((x) => x !== String(id)));
       showToast('success', `Supplier "${name}" deleted successfully.`);
-      fetchInitialData();
+      fetchInitialData(true);
     } catch (err) {
       showToast('error', err.message || 'Failed to delete supplier');
     } finally {
       setDeletingSupplierId(null);
+    }
+  };
+
+  const toggleSelectSupplier = (id) => {
+    const sid = String(id);
+    setSelectedSupplierIds((prev) =>
+      prev.includes(sid) ? prev.filter((x) => x !== sid) : [...prev, sid]
+    );
+  };
+
+  const toggleSelectAllSuppliers = (visibleIds) => {
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedSupplierIds.includes(id));
+    if (allSelected) {
+      setSelectedSupplierIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedSupplierIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handleBulkDeleteSuppliers = async () => {
+    if (!selectedSupplierIds.length) return;
+    if (!window.confirm(`Delete ${selectedSupplierIds.length} selected supplier(s) and their associated products? This cannot be undone.`)) return;
+    try {
+      setBulkDeletingSuppliers(true);
+      const res = await api.post('/suppliers/bulk-delete', { ids: selectedSupplierIds });
+      showToast('success', res?.message || `${selectedSupplierIds.length} supplier(s) deleted.`);
+      setSelectedSupplierIds([]);
+      fetchInitialData(true);
+    } catch (err) {
+      showToast('error', err.message || 'Failed to delete selected suppliers');
+    } finally {
+      setBulkDeletingSuppliers(false);
     }
   };
 
@@ -1014,12 +1051,45 @@ export default function ProductList() {
     try {
       setDeletingProductId(id);
       await api.delete(`/products/${id}`);
+      setSelectedProductIds((prev) => prev.filter((x) => x !== String(id)));
       showToast('success', `Product "${name}" deleted.`);
-      fetchInitialData();
+      fetchInitialData(true);
     } catch (err) {
       showToast('error', err.message || 'Failed to delete product');
     } finally {
       setDeletingProductId(null);
+    }
+  };
+
+  const toggleSelectProduct = (id) => {
+    const pid = String(id);
+    setSelectedProductIds((prev) =>
+      prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid]
+    );
+  };
+
+  const toggleSelectAllProducts = (visibleIds) => {
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedProductIds.includes(id));
+    if (allSelected) {
+      setSelectedProductIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedProductIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handleBulkDeleteProducts = async () => {
+    if (!selectedProductIds.length) return;
+    if (!window.confirm(`Delete ${selectedProductIds.length} selected product(s) from catalog? This cannot be undone.`)) return;
+    try {
+      setBulkDeletingProducts(true);
+      const res = await api.post('/products/bulk-delete', { ids: selectedProductIds });
+      showToast('success', res?.message || `${selectedProductIds.length} product(s) deleted.`);
+      setSelectedProductIds([]);
+      fetchInitialData(true);
+    } catch (err) {
+      showToast('error', err.message || 'Failed to delete selected products');
+    } finally {
+      setBulkDeletingProducts(false);
     }
   };
 
@@ -1098,71 +1168,26 @@ export default function ProductList() {
     });
   }, [products, deferredProductSearch, productCatFilter, productSupplierFilter, productStockFilter]);
 
-  const filteredProductEntries = useMemo(() => {
-    const groups = new Map();
-
+  const filteredProductTotals = useMemo(() => {
+    let sold = 0;
+    let stock = 0;
+    let stockVal = 0;
+    let invest = 0;
+    let soldVal = 0;
     for (const p of filteredProducts) {
-      const rawSupplierId = p.supplier_id;
-      const supplierId =
-        rawSupplierId && typeof rawSupplierId === 'object'
-          ? rawSupplierId._id || rawSupplierId.id || rawSupplierId.legacyId
-          : rawSupplierId;
-      const supplierName = (p.supplier_name || '').trim();
-      const supplier =
-        (supplierId != null ? supplierLookupMap.byId.get(String(supplierId)) : null) ||
-        (supplierName
-          ? supplierLookupMap.byName.get(supplierName) ||
-            supplierLookupMap.byName.get(supplierName.toLowerCase())
-          : null);
-      const resolvedName = supplier?.name || supplierName || 'Direct';
-      const supplierKey = supplier
-        ? `sup:${supplier._id || supplier.legacyId || resolvedName.toLowerCase()}`
-        : supplierId != null
-          ? `sup:${supplierId}`
-          : `sup-name:${resolvedName.toLowerCase()}`;
-
-      const createdObj = p.createdAt ? new Date(p.createdAt) : null;
-      const validCreated = createdObj && !isNaN(createdObj.getTime()) ? createdObj : null;
-      const eDate = p.supply_date || (validCreated ? validCreated.toISOString().slice(0, 10) : '');
-
-      let group = groups.get(supplierKey);
-      if (!group) {
-        group = {
-          key: supplierKey,
-          date: eDate,
-          latestTime: validCreated,
-          supplierName: resolvedName,
-          supplier: supplier || (resolvedName !== 'Direct' ? { _id: supplierId || resolvedName, name: resolvedName } : null),
-          count: 0,
-          sold: 0,
-          stock: 0,
-          stockVal: 0,
-          invest: 0,
-        };
-        groups.set(supplierKey, group);
-      }
-
-      const sold = parseInt(p.total_sold_qty) || 0;
-      const stock = parseInt(p.current_stock) || 0;
-      const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
+      const s = parseInt(p.total_sold_qty) || 0;
+      const st = parseInt(p.current_stock) || 0;
+      const bought = parseInt(p.total_purchased_qty || st + s) || st;
       const sp = parseFloat(p.selling_price) || 0;
       const pr = parseFloat(p.piece_rate || p.purchase_price) || 0;
-
-      group.count += 1;
-      group.sold += sold;
-      group.stock += stock;
-      group.stockVal += stock * sp;
-      group.invest += bought * pr;
-      if (validCreated && (!group.latestTime || validCreated > group.latestTime)) {
-        group.latestTime = validCreated;
-        if (eDate) group.date = eDate;
-      }
+      sold += s;
+      stock += st;
+      stockVal += st * sp;
+      invest += bought * pr;
+      soldVal += p.total_sales_revenue && p.total_sales_revenue > 0 ? parseFloat(p.total_sales_revenue) : s * sp;
     }
-
-    return Array.from(groups.values()).sort(
-      (a, b) => (b.latestTime?.getTime() || 0) - (a.latestTime?.getTime() || 0)
-    );
-  }, [filteredProducts, supplierLookupMap]);
+    return { sold, stock, stockVal, invest, soldVal };
+  }, [filteredProducts]);
 
   const filteredSuppliers = useMemo(() => {
     const q = deferredSupplierSearch.toLowerCase();
@@ -1640,11 +1665,54 @@ export default function ProductList() {
             </div>
           </div>
 
+          {/* Supplier Bulk Action Bar */}
+          {selectedSupplierIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs">
+              <span className="font-semibold text-rose-800 flex items-center gap-2">
+                <i className="fas fa-check-square text-rose-600"></i>
+                {selectedSupplierIds.length} supplier(s) selected
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSupplierIds([])}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-semibold cursor-pointer"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkDeletingSuppliers}
+                  onClick={handleBulkDeleteSuppliers}
+                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <i className={`fas ${bulkDeletingSuppliers ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`}></i>
+                  Delete Selected ({selectedSupplierIds.length})
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Supplier Table */}
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-semibold border-b border-slate-200">
                 <tr>
+                  <th className="py-3 px-3 w-10 text-center">
+                    {(() => {
+                      const visIds = filteredSuppliers.map((x) => String(x._id || x.id)).filter(Boolean);
+                      const allChecked = visIds.length > 0 && visIds.every((id) => selectedSupplierIds.includes(id));
+                      return (
+                        <input
+                          type="checkbox"
+                          checked={allChecked}
+                          onChange={() => toggleSelectAllSuppliers(visIds)}
+                          className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                          title="Select All Suppliers"
+                        />
+                      );
+                    })()}
+                  </th>
                   <th className="py-3 px-4">Supplier</th>
                   <th className="py-3 px-4">Mobile</th>
                   <th className="py-3 px-4">Products Associated</th>
@@ -1657,6 +1725,7 @@ export default function ProductList() {
                 {loading ? (
                   Array.from({ length: 4 }).map((_, i) => (
                     <tr key={i} className="animate-pulse border-b border-slate-50">
+                      <td className="py-4 px-3 text-center"><div className="h-4 w-4 bg-slate-200 rounded mx-auto"></div></td>
                       <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-28 mb-1"></div><div className="h-3 bg-slate-100 rounded w-16"></div></td>
                       <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-24"></div></td>
                       <td className="py-4 px-4"><div className="h-5 bg-slate-200 rounded-full w-20"></div></td>
@@ -1667,7 +1736,7 @@ export default function ProductList() {
                   ))
                 ) : filteredSuppliers.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="py-12 text-center text-slate-400">
+                    <td colSpan="7" className="py-12 text-center text-slate-400">
                       <i className="fas fa-truck text-3xl mb-2 text-slate-300 block"></i>
                       <p className="font-medium text-slate-600 text-sm">No suppliers found</p>
                       <p className="text-xs mt-1">Click "Add Supplier" to create your first vendor.</p>
@@ -1675,13 +1744,23 @@ export default function ProductList() {
                   </tr>
                 ) : (
                   filteredSuppliers.map((s) => {
+                    const suppId = String(s._id || s.id);
+                    const isSelected = selectedSupplierIds.includes(suppId);
                     const suppProducts = products.filter(
                       (p) => String(p.supplier_id) === String(s.legacyId) || String(p.supplier_id) === String(s._id) || p.supplier_name === s.name
                     );
                     const count = suppProducts.length;
 
                     return (
-                      <tr key={s._id || s.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={suppId} className={`transition-colors ${isSelected ? 'bg-rose-50/50' : 'hover:bg-slate-50'}`}>
+                        <td className="py-3 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectSupplier(suppId)}
+                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                          />
+                        </td>
                         <td className="py-3 px-4">
                           <div className="font-semibold text-slate-800 hover:text-indigo-600 transition-colors cursor-pointer" title="Supplier Name">{s.name}</div>
                           <div className="text-[10px] text-slate-500 mt-0.5 flex items-center gap-2">
@@ -1784,7 +1863,7 @@ export default function ProductList() {
             <div>
               <h4 className="text-xl font-semibold text-amber-900">Product Management</h4>
               <p className="text-xs text-amber-600/80 mt-1 font-medium">
-                Combined stock, sold count, stock value, and investment per supplier. Click a supplier or View to see all entries inside.
+                View every product individually with supplier, live sold count, stock value, and investment.
               </p>
             </div>
             <button
@@ -1917,138 +1996,262 @@ export default function ProductList() {
                   <i className="fas fa-undo text-[10px]"></i> Reset Filters
                 </button>
                 <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap">
-                  {filteredProductEntries.length} {filteredProductEntries.length === 1 ? 'Supplier' : 'Suppliers'} · {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
+                  {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
                 </span>
               </div>
+              {selectedProductIds.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                    {selectedProductIds.length} selected
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProductIds([])}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkDeletingProducts}
+                    onClick={handleBulkDeleteProducts}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <i className={`fas ${bulkDeletingProducts ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`}></i>
+                    Delete Selected ({selectedProductIds.length})
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Direct Supplier Grouped Summary Table */}
+          {/* Individual Product List Table (one row per product with Supplier column) */}
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="w-full text-left text-xs text-slate-600">
+            <table className="w-full text-left text-[11px] text-slate-600 border-collapse">
               <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide">
                 <tr>
-                  <th className="py-2.5 px-3">Date & Time / Supplier</th>
-                  <th className="py-2.5 px-3 text-center">Products</th>
-                  <th className="py-2.5 px-3 text-center">Sold / In Stock</th>
-                  <th className="py-2.5 px-3 text-right">Stock Value</th>
-                  <th className="py-2.5 px-3 text-right">Investment</th>
-                  <th className="py-2.5 px-3 text-right">Open</th>
+                  <th className="py-2.5 px-2.5 text-center w-9">
+                    {(() => {
+                      const visIds = filteredProducts.map((x) => String(x._id || x.id)).filter(Boolean);
+                      const allChecked = visIds.length > 0 && visIds.every((id) => selectedProductIds.includes(id));
+                      return (
+                        <input
+                          type="checkbox"
+                          checked={allChecked}
+                          onChange={() => toggleSelectAllProducts(visIds)}
+                          className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                          title="Select All Products"
+                        />
+                      );
+                    })()}
+                  </th>
+                  <th className="py-2.5 px-2 text-center w-8">#</th>
+                  <th className="py-2.5 px-2.5 min-w-[160px]">Product & SKU</th>
+                  <th className="py-2.5 px-2 text-center whitespace-nowrap">
+                    <i className="fas fa-barcode mr-1"></i>Barcode
+                  </th>
+                  <th className="py-2.5 px-2.5 whitespace-nowrap">Supplier</th>
+                  <th className="py-2.5 px-2 whitespace-nowrap">Category</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Piece Rate</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Sell Price</th>
+                  <th className="py-2.5 px-2 text-center whitespace-nowrap">Sold</th>
+                  <th className="py-2.5 px-2 text-center whitespace-nowrap">Stock</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Stock Value</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Investment</th>
+                  <th className="py-2.5 px-2 text-right whitespace-nowrap">Sold Value</th>
+                  <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {loading ? (
-                  Array.from({ length: 4 }).map((_, i) => (
+                  Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i} className="animate-pulse border-b border-slate-50">
-                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-56"></div></td>
-                      <td className="py-3.5 px-3"><div className="h-5 bg-slate-200 rounded-full w-20 mx-auto"></div></td>
-                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-14 mx-auto"></div></td>
-                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-20 ml-auto"></div></td>
-                      <td className="py-3.5 px-3"><div className="h-4 bg-slate-200 rounded w-20 ml-auto"></div></td>
-                      <td className="py-3.5 px-3"><div className="h-7 bg-slate-200 rounded-lg w-16 ml-auto"></div></td>
+                      <td className="py-3 px-2.5 text-center"><div className="h-4 w-4 bg-slate-200 rounded mx-auto"></div></td>
+                      <td className="py-3 px-2"><div className="h-3.5 bg-slate-200 rounded w-5 mx-auto"></div></td>
+                      <td className="py-3 px-2.5"><div className="h-3.5 bg-slate-200 rounded w-32 mb-1"></div><div className="h-2.5 bg-slate-100 rounded w-20"></div></td>
+                      <td className="py-3 px-2"><div className="h-5 bg-slate-200 rounded w-14 mx-auto"></div></td>
+                      <td className="py-3 px-2.5"><div className="h-5 bg-slate-200 rounded w-24"></div></td>
+                      <td className="py-3 px-2"><div className="h-5 bg-slate-200 rounded w-16"></div></td>
+                      <td className="py-3 px-2"><div className="h-3.5 bg-slate-200 rounded w-14 ml-auto"></div></td>
+                      <td className="py-3 px-2"><div className="h-3.5 bg-slate-200 rounded w-14 ml-auto"></div></td>
+                      <td className="py-3 px-2"><div className="h-5 bg-slate-200 rounded w-8 mx-auto"></div></td>
+                      <td className="py-3 px-2"><div className="h-5 bg-slate-200 rounded w-8 mx-auto"></div></td>
+                      <td className="py-3 px-2"><div className="h-3.5 bg-slate-200 rounded w-16 ml-auto"></div></td>
+                      <td className="py-3 px-2"><div className="h-3.5 bg-slate-200 rounded w-16 ml-auto"></div></td>
+                      <td className="py-3 px-2"><div className="h-3.5 bg-slate-200 rounded w-16 ml-auto"></div></td>
+                      <td className="py-3 px-2.5"><div className="h-6 bg-slate-200 rounded w-20 ml-auto"></div></td>
                     </tr>
                   ))
-                ) : filteredProductEntries.length === 0 ? (
+                ) : filteredProducts.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="py-12 text-center text-amber-400">
+                    <td colSpan="14" className="py-12 text-center text-amber-400">
                       <i className="fas fa-box-open text-3xl mb-3 block text-amber-300"></i>
-                      <p className="font-medium text-amber-700 text-sm">No product entries found</p>
+                      <p className="font-medium text-amber-700 text-sm">No products found</p>
                       <p className="text-xs mt-1">Click "Add Products Detail" to add products under a supplier.</p>
                     </td>
                   </tr>
                 ) : (
-                  filteredProductEntries.map((ent) => {
-                    const formattedDate = ent.latestTime
-                      ? ent.latestTime.toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : (ent.date
-                          ? new Date(`${ent.date}T00:00:00`).toLocaleDateString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                            })
-                          : 'Earlier');
-                    const formattedTime = ent.latestTime
-                      ? ent.latestTime.toLocaleTimeString('en-IN', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          hour12: true,
-                        })
-                      : '';
+                  filteredProducts.map((p, index) => {
+                    const sold = parseInt(p.total_sold_qty) || 0;
+                    const stock = parseInt(p.current_stock) || 0;
+                    const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
+                    const pieceRate = parseFloat(p.piece_rate || p.purchase_price) || 0;
+                    const sellingPrice = parseFloat(p.selling_price) || 0;
+                    const invest = bought * pieceRate;
+                    const stockVal = stock * sellingPrice;
+                    const soldVal = p.total_sales_revenue && p.total_sales_revenue > 0 ? parseFloat(p.total_sales_revenue) : sold * sellingPrice;
+
+                    const rawSupplierId = p.supplier_id;
+                    const supplierId =
+                      rawSupplierId && typeof rawSupplierId === 'object'
+                        ? rawSupplierId._id || rawSupplierId.id || rawSupplierId.legacyId
+                        : rawSupplierId;
+                    const supplierName = (p.supplier_name || '').trim();
+                    const supplier =
+                      (supplierId != null ? supplierLookupMap.byId.get(String(supplierId)) : null) ||
+                      (supplierName
+                        ? supplierLookupMap.byName.get(supplierName) ||
+                          supplierLookupMap.byName.get(supplierName.toLowerCase())
+                        : null);
+                    const resolvedSupplierName = supplier?.name || supplierName || 'Direct';
+                    const supplierTarget = supplier || (resolvedSupplierName !== 'Direct' ? { _id: supplierId || resolvedSupplierName, name: resolvedSupplierName } : null);
+                    const prodId = p._id || p.id;
+                    const isProdSelected = selectedProductIds.includes(String(prodId));
+
                     return (
-                      <tr
-                        key={ent.key}
-                        onClick={() => ent.supplier && openSupplierSheet(ent.supplier, { directAllProducts: true })}
-                        className={`hover:bg-indigo-50/60 transition-colors ${ent.supplier ? 'cursor-pointer' : ''}`}
-                      >
-                        <td className="py-3 px-3">
-                          <div className="font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
-                            <i className="fas fa-calendar-day text-indigo-500 text-xs"></i>
-                            <span>{formattedDate}</span>
-                            {formattedTime && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-mono text-[10px] font-semibold">
-                                {formattedTime}
-                              </span>
-                            )}
-                            {ent.supplier ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openSupplierSheet(ent.supplier, { directAllProducts: true });
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
-                                title={`Open all products & entries for ${ent.supplierName}`}
-                              >
-                                <i className="fas fa-truck text-[10px]"></i>
-                                <span>{ent.supplierName}</span>
-                              </button>
-                            ) : (
-                              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[11px] inline-flex items-center gap-1.5">
-                                <i className="fas fa-truck text-slate-400 text-[10px]"></i>
-                                <span>{ent.supplierName}</span>
-                              </span>
-                            )}
+                      <tr key={prodId || index} className={`transition-colors ${isProdSelected ? 'bg-rose-50/50' : 'hover:bg-amber-50/40'}`}>
+                        <td className="py-2.5 px-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isProdSelected}
+                            onChange={() => toggleSelectProduct(prodId)}
+                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2.5 px-2 text-slate-400 font-mono text-center font-semibold">
+                          {index + 1}
+                        </td>
+                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <div className="font-semibold text-slate-900 leading-snug">{p.name}</div>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            SKU: {p.sku || p.code || 'N/A'}
                           </div>
                         </td>
-                        <td className="py-3 px-3 text-center">
-                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[10px] whitespace-nowrap">
-                            {ent.count} {ent.count === 1 ? 'Product' : 'Products'}
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-[10px]">
+                            <i className="fas fa-barcode text-slate-400"></i> {p.barcode || '—'}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-center font-mono whitespace-nowrap">
-                          <span className="text-emerald-700 font-semibold">{ent.sold}</span>
-                          <span className="text-slate-300 mx-1">/</span>
-                          <span className="text-amber-800 font-semibold">{ent.stock}</span>
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono font-semibold text-emerald-700 whitespace-nowrap">
-                          ₹{ent.stockVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono font-semibold text-amber-900 whitespace-nowrap">
-                          ₹{ent.invest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-3 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          {ent.supplier ? (
+                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          {supplierTarget ? (
                             <button
                               type="button"
-                              onClick={() => openSupplierSheet(ent.supplier, { directAllProducts: true })}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1"
+                              onClick={() => openSupplierSheet(supplierTarget, { directAllProducts: true })}
+                              className="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[10px] transition-colors cursor-pointer inline-flex items-center gap-1"
+                              title={`View all products from ${resolvedSupplierName}`}
                             >
-                              <span>View</span>
-                              <i className="fas fa-arrow-right text-[9px]"></i>
+                              <i className="fas fa-truck text-[9px]"></i>
+                              <span>{resolvedSupplierName}</span>
                             </button>
                           ) : (
-                            <span className="text-slate-400 text-[11px]">—</span>
+                            <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[10px] inline-flex items-center gap-1">
+                              <i className="fas fa-truck text-slate-400 text-[9px]"></i>
+                              <span>{resolvedSupplierName}</span>
+                            </span>
                           )}
+                        </td>
+                        <td className="py-2.5 px-2 whitespace-nowrap">
+                          <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                            {p.category_name || 'General'}
+                          </span>
+                          {p.subcategory_name && (
+                            <div className="text-[10px] text-slate-400 font-medium mt-0.5">{p.subcategory_name}</div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 font-mono font-semibold text-slate-800 text-right whitespace-nowrap">
+                          ₹{pieceRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-2 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
+                          ₹{sellingPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                          <span className={`inline-block font-mono font-semibold px-2 py-0.5 rounded text-[11px] ${sold > 0 ? 'bg-emerald-100 text-emerald-800' : 'text-slate-400'}`}>
+                            {sold}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                          <span className={`inline-block font-mono font-semibold px-2 py-0.5 rounded text-[11px] ${stock > 0 ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-800'}`}>
+                            {stock}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 font-mono font-semibold text-emerald-700 text-right whitespace-nowrap">
+                          ₹{stockVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-2 font-mono font-semibold text-amber-900 text-right whitespace-nowrap">
+                          ₹{invest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-2 font-mono font-semibold text-indigo-900 text-right whitespace-nowrap">
+                          ₹{soldVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEditSingleProduct(p)}
+                              title="Edit Product"
+                              className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 hover:border-amber-500 text-[10px] transition-colors cursor-pointer"
+                            >
+                              <i className="fas fa-edit"></i>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => printSingleBarcode(p)}
+                              title="Print Barcode"
+                              className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-[10px] transition-colors cursor-pointer"
+                            >
+                              <i className="fas fa-barcode"></i>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingProductId === prodId}
+                              onClick={() => handleDeleteProduct(prodId, p.name)}
+                              title="Delete Product"
+                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-[10px] transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <i className={`fas ${deletingProductId === prodId ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`}></i>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
                   })
                 )}
               </tbody>
+              {!loading && filteredProducts.length > 0 && (
+                <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-semibold">
+                  <tr>
+                    <td colSpan="8" className="py-2.5 px-2.5 font-semibold text-slate-700 uppercase tracking-wider text-right text-[10px]">
+                      Total Summary:
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono font-semibold text-emerald-800 text-[11px] bg-emerald-50 whitespace-nowrap">
+                      {filteredProductTotals.sold}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono font-semibold text-amber-900 text-[11px] bg-amber-50 whitespace-nowrap">
+                      {filteredProductTotals.stock}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-mono font-semibold text-emerald-800 text-[11px] bg-emerald-50 whitespace-nowrap">
+                      ₹{filteredProductTotals.stockVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-mono font-semibold text-amber-900 text-[11px] bg-amber-50 whitespace-nowrap">
+                      ₹{filteredProductTotals.invest.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-mono font-semibold text-indigo-900 text-[11px] bg-indigo-50 whitespace-nowrap">
+                      ₹{filteredProductTotals.soldVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-2.5 px-2.5"></td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
@@ -3781,8 +3984,30 @@ export default function ProductList() {
                     <option value="sold_out">Sold Out</option>
                   </select>
                 </div>
-                <div className="text-xs font-semibold text-slate-500">
-                  Showing {filteredProds.length} of {suppProds.length} Products
+                <div className="flex items-center gap-2 shrink-0">
+                  {selectedProductIds.length > 0 && (
+                    <div className="flex items-center gap-1.5 mr-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProductIds([])}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkDeletingProducts}
+                        onClick={handleBulkDeleteProducts}
+                        className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer"
+                      >
+                        <i className={`fas ${bulkDeletingProducts ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`}></i>
+                        Delete Selected ({selectedProductIds.length})
+                      </button>
+                    </div>
+                  )}
+                  <div className="text-xs font-semibold text-slate-500">
+                    Showing {filteredProds.length} of {suppProds.length} Products
+                  </div>
                 </div>
               </div>
 
@@ -3921,6 +4146,21 @@ export default function ProductList() {
                 <table className="w-full text-left text-[11px] text-slate-600 border-collapse">
                   <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide sticky top-0 z-20">
                     <tr>
+                      <th className="py-2.5 px-2 text-center w-9">
+                        {(() => {
+                          const visIds = filteredProds.map((x) => String(x._id || x.id)).filter(Boolean);
+                          const allChecked = visIds.length > 0 && visIds.every((id) => selectedProductIds.includes(id));
+                          return (
+                            <input
+                              type="checkbox"
+                              checked={allChecked}
+                              onChange={() => toggleSelectAllProducts(visIds)}
+                              className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                              title="Select All Products"
+                            />
+                          );
+                        })()}
+                      </th>
                       <th className="py-2.5 px-2 text-center w-8">#</th>
                       <th className="py-2.5 px-2.5">Product & SKU</th>
                       <th className="py-2.5 px-2 text-center whitespace-nowrap">
@@ -3934,13 +4174,14 @@ export default function ProductList() {
                       <th className="py-2.5 px-2 text-center whitespace-nowrap">Stock</th>
                       <th className="py-2.5 px-2 text-right whitespace-nowrap">Stock Value</th>
                       <th className="py-2.5 px-2 text-right whitespace-nowrap">Investment</th>
-                      <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Sold Value</th>
+                      <th className="py-2.5 px-2 text-right whitespace-nowrap">Sold Value</th>
+                      <th className="py-2.5 px-2.5 text-right whitespace-nowrap">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
                     {filteredProds.length === 0 ? (
                       <tr>
-                        <td colSpan="12" className="py-12 text-center text-slate-400">
+                        <td colSpan="14" className="py-12 text-center text-slate-400">
                           <i className="fas fa-boxes text-3xl mb-3 block text-slate-300"></i>
                           <p className="font-medium text-slate-600 text-sm">No products found</p>
                           <p className="text-xs mt-1 text-slate-400">No products match your filter criteria or none added yet.</p>
@@ -3948,6 +4189,8 @@ export default function ProductList() {
                       </tr>
                     ) : (
                       filteredProds.map((p, index) => {
+                        const pId = p._id || p.id;
+                        const isChecked = selectedProductIds.includes(String(pId));
                         const sold = parseInt(p.total_sold_qty) || 0;
                         const stock = parseInt(p.current_stock) || 0;
                         const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
@@ -3958,7 +4201,15 @@ export default function ProductList() {
                         const productSalesVal = sold * sellingPrice;
 
                         return (
-                          <tr key={p._id || p.id} className="hover:bg-indigo-50/40 transition-colors text-[11px] border-b border-slate-100">
+                          <tr key={pId} className={`transition-colors text-[11px] border-b border-slate-100 ${isChecked ? 'bg-rose-50/50' : 'hover:bg-indigo-50/40'}`}>
+                            <td className="py-2.5 px-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleSelectProduct(pId)}
+                                className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                              />
+                            </td>
                             <td className="py-2.5 px-2 text-slate-400 font-mono text-center font-semibold">{index + 1}</td>
                             <td className="py-2.5 px-2.5 font-semibold text-slate-800 whitespace-nowrap">
                               <div className="font-semibold text-slate-900 leading-snug">{p.name}</div>
@@ -4015,8 +4266,37 @@ export default function ProductList() {
                             <td className="py-2.5 px-2 font-mono font-semibold text-amber-900 text-right whitespace-nowrap">
                               ₹{invert.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </td>
-                            <td className="py-2.5 px-2.5 font-mono font-semibold text-slate-900 text-right whitespace-nowrap">
+                            <td className="py-2.5 px-2 font-mono font-semibold text-slate-900 text-right whitespace-nowrap">
                               ₹{productSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                            <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditSingleProduct(p)}
+                                  title="Edit Product"
+                                  className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 hover:border-amber-500 text-[10px] transition-colors cursor-pointer"
+                                >
+                                  <i className="fas fa-edit"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => printSingleBarcode(p)}
+                                  title="Print Barcode"
+                                  className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-[10px] transition-colors cursor-pointer"
+                                >
+                                  <i className="fas fa-barcode"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingProductId === pId}
+                                  onClick={() => handleDeleteProduct(pId, p.name)}
+                                  title="Delete Product"
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-[10px] transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <i className={`fas ${deletingProductId === pId ? 'fa-spinner fa-spin' : 'fa-trash-alt'}`}></i>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -4025,7 +4305,7 @@ export default function ProductList() {
                   </tbody>
                   <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-semibold">
                     <tr>
-                      <td colSpan="7" className="py-2.5 px-2.5 font-semibold text-slate-700 uppercase tracking-wider text-right text-[10px]">
+                      <td colSpan="8" className="py-2.5 px-2.5 font-semibold text-slate-700 uppercase tracking-wider text-right text-[10px]">
                         Sheet Summary:
                       </td>
                       <td className="py-2.5 px-2 text-center font-mono font-semibold text-emerald-800 text-[11px] bg-emerald-50 whitespace-nowrap">
@@ -4040,9 +4320,10 @@ export default function ProductList() {
                       <td className="py-2.5 px-2 text-right font-mono font-semibold text-amber-900 text-[11px] bg-amber-50 whitespace-nowrap">
                         ₹{filteredInvert.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
-                      <td className="py-2.5 px-2.5 text-right font-mono font-semibold text-indigo-900 text-[11px] bg-indigo-50 whitespace-nowrap">
+                      <td className="py-2.5 px-2 text-right font-mono font-semibold text-indigo-900 text-[11px] bg-indigo-50 whitespace-nowrap">
                         ₹{filteredRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
+                      <td className="py-2.5 px-2.5"></td>
                     </tr>
                   </tfoot>
                 </table>

@@ -34,6 +34,7 @@ router.get('/products/search/pos', protect, productController.searchForPos);
 router.get('/products/next-barcode', protect, productController.getNextBarcode);
 router.post('/products/scan', protect, productController.scanBarcode);
 router.post('/products/save-detail', protect, requirePermission('products.create'), productController.saveProductDetail);
+router.post('/products/bulk-delete', protect, requirePermission('products.delete'), productController.bulkDeleteProducts);
 router.get('/products/:id', protect, productController.getProductById);
 router.post('/products', protect, requirePermission('products.create'), productController.createProduct);
 router.put('/products/:id', protect, requirePermission('products.edit'), productController.updateProduct);
@@ -42,8 +43,10 @@ router.delete('/products/:id', protect, requirePermission('products.delete'), pr
 // 4. Billing & POS
 router.post('/billing/checkout', protect, requirePermission('billing.create'), billingController.checkout);
 router.get('/billing/invoices', protect, billingController.getInvoices);
+router.post('/billing/invoices/bulk-delete', protect, requirePermission('billing.cancel'), billingController.bulkDeleteInvoices);
 router.get('/billing/invoices/:id', protect, billingController.getInvoiceById);
 router.post('/billing/invoices/:id/cancel', protect, requirePermission('billing.cancel'), billingController.cancelInvoice);
+router.delete('/billing/invoices/:id', protect, requirePermission('billing.cancel'), billingController.deleteInvoice);
 
 // 5. Supplier Invoices & Payments Register
 router.get('/billing/supplier-invoices', protect, supplierController.getSupplierInvoices);
@@ -61,6 +64,7 @@ router.get('/suppliers', protect, supplierController.getSuppliers);
 router.get('/suppliers/:id', protect, supplierController.getSupplierById);
 router.post('/suppliers', protect, supplierController.createSupplier);
 router.post('/suppliers/save-with-products', protect, supplierController.saveWithProducts);
+router.post('/suppliers/bulk-delete', protect, supplierController.bulkDeleteSuppliers);
 router.put('/suppliers/:id', protect, supplierController.updateSupplier);
 router.delete('/suppliers/:id', protect, supplierController.deleteSupplier);
 router.post('/suppliers/:id/pay', protect, supplierController.recordPayment);
