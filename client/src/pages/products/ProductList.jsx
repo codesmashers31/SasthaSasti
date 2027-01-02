@@ -44,6 +44,7 @@ export default function ProductList() {
   const [sheetSearch, setSheetSearch] = useState('');
   const [sheetStatusFilter, setSheetStatusFilter] = useState('');
   const [sheetEntryFilter, setSheetEntryFilter] = useState('');
+  const [sheetDirectProducts, setSheetDirectProducts] = useState(false);
 
   // Supplier Combobox State in Product Modal
   const [supplierComboboxOpen, setSupplierComboboxOpen] = useState(false);
@@ -1025,9 +1026,10 @@ export default function ProductList() {
   // -------------------------------------------------------------------------
   // Supplier Products Detailed Sheet Modal
   // -------------------------------------------------------------------------
-  const openSupplierSheet = (supplier, { entryFilter = '' } = {}) => {
+  const openSupplierSheet = (supplier, { entryFilter = '', directAllProducts = false } = {}) => {
     setSelectedSupplierForSheet(supplier);
     setSheetEntryFilter(entryFilter);
+    setSheetDirectProducts(directAllProducts);
     setSheetSearch('');
     setSheetStatusFilter('');
     setShowSupplierSheetModal(true);
@@ -1979,7 +1981,7 @@ export default function ProductList() {
                     return (
                       <tr
                         key={ent.key}
-                        onClick={() => ent.supplier && openSupplierSheet(ent.supplier)}
+                        onClick={() => ent.supplier && openSupplierSheet(ent.supplier, { directAllProducts: true })}
                         className={`hover:bg-indigo-50/60 transition-colors ${ent.supplier ? 'cursor-pointer' : ''}`}
                       >
                         <td className="py-3 px-3">
@@ -1996,7 +1998,7 @@ export default function ProductList() {
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  openSupplierSheet(ent.supplier);
+                                  openSupplierSheet(ent.supplier, { directAllProducts: true });
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
                                 title={`Open all products & entries for ${ent.supplierName}`}
@@ -2032,7 +2034,7 @@ export default function ProductList() {
                           {ent.supplier ? (
                             <button
                               type="button"
-                              onClick={() => openSupplierSheet(ent.supplier)}
+                              onClick={() => openSupplierSheet(ent.supplier, { directAllProducts: true })}
                               className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <span>View</span>
@@ -3745,27 +3747,29 @@ export default function ProductList() {
                       type="text"
                       value={sheetSearch}
                       onChange={(e) => setSheetSearch(e.target.value)}
-                      placeholder="Search product, SKU, barcode, Entry ID..."
+                      placeholder={sheetDirectProducts ? 'Search product, SKU, barcode...' : 'Search product, SKU, barcode, Entry ID...'}
                       className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 font-normal"
                     />
                   </div>
-                  <select
-                    value={sheetEntryFilter}
-                    onChange={(e) => setSheetEntryFilter(e.target.value)}
-                    className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 font-normal"
-                  >
-                    <option value="">All Bill Entries ({supplierEntries.length})</option>
-                    {supplierEntries.map((ent) => {
-                      const dtLabel = ent.latestTime
-                        ? `${ent.latestTime.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · ${ent.latestTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}`
-                        : (ent.date || 'Earlier');
-                      return (
-                        <option key={ent.key} value={ent.key}>
-                          {dtLabel} {ent.label ? `(${ent.label})` : ''} · {ent.count} items
-                        </option>
-                      );
-                    })}
-                  </select>
+                  {!sheetDirectProducts && (
+                    <select
+                      value={sheetEntryFilter}
+                      onChange={(e) => setSheetEntryFilter(e.target.value)}
+                      className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 font-normal"
+                    >
+                      <option value="">All Bill Entries ({supplierEntries.length})</option>
+                      {supplierEntries.map((ent) => {
+                        const dtLabel = ent.latestTime
+                          ? `${ent.latestTime.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · ${ent.latestTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}`
+                          : (ent.date || 'Earlier');
+                        return (
+                          <option key={ent.key} value={ent.key}>
+                            {dtLabel} {ent.label ? `(${ent.label})` : ''} · {ent.count} items
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
                   <select
                     value={sheetStatusFilter}
                     onChange={(e) => setSheetStatusFilter(e.target.value)}
@@ -3782,9 +3786,9 @@ export default function ProductList() {
                 </div>
               </div>
 
-              {/* Printable Table Area — Date-wise Entries first, click a date to view its products */}
+              {/* Printable Table Area — Product tab shows all products + summary directly; Supplier tab keeps Date-wise Entries */}
               <div className="flex-1 overflow-x-auto overflow-y-auto bg-white">
-                {!sheetEntryFilter && !searchLow && !sheetStatusFilter && supplierEntries.length > 0 ? (
+                {!sheetDirectProducts && !sheetEntryFilter && !searchLow && !sheetStatusFilter && supplierEntries.length > 0 ? (
                   <div className="p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
@@ -3960,13 +3964,13 @@ export default function ProductList() {
                               <div className="font-semibold text-slate-900 leading-snug">{p.name}</div>
                               <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1.5 flex-wrap">
                                 <span><span className="text-slate-400">SKU:</span> {p.sku || p.code || 'N/A'}</span>
-                                {p.entry_id && (
+                                {!sheetDirectProducts && p.entry_id && (
                                   <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
                                     {p.entry_id}
                                   </span>
                                 )}
                               </div>
-                              {(p.supply_date || p.createdAt) && (
+                              {!sheetDirectProducts && (p.supply_date || p.createdAt) && (
                                 <div className="text-[9px] text-slate-400 font-mono mt-0.5">
                                   {p.supply_date || new Date(p.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                                   {p.createdAt ? ` · ${new Date(p.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}` : ''}
