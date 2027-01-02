@@ -1096,19 +1096,6 @@ export default function ProductList() {
     });
   }, [products, deferredProductSearch, productCatFilter, productSupplierFilter, productStockFilter]);
 
-  const getProductEntryKey = useCallback((p) => {
-    const eid = (p.entry_id || '').trim();
-    if (eid) return eid;
-    const d = p.createdAt ? new Date(p.createdAt) : null;
-    if (d && !isNaN(d.getTime())) {
-      const dPart = p.supply_date || d.toISOString().slice(0, 10);
-      const tPart = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      return `DT:${dPart}_${tPart}`;
-    }
-    const eDate = p.supply_date || '';
-    return eDate ? `DATE:${eDate}` : 'LEGACY';
-  }, []);
-
   const filteredProductEntries = useMemo(() => {
     const groups = new Map();
 
@@ -1132,19 +1119,14 @@ export default function ProductList() {
           ? `sup:${supplierId}`
           : `sup-name:${resolvedName.toLowerCase()}`;
 
-      const entryKey = getProductEntryKey(p);
-      const mapKey = `${supplierKey}::${entryKey}`;
-
       const createdObj = p.createdAt ? new Date(p.createdAt) : null;
       const validCreated = createdObj && !isNaN(createdObj.getTime()) ? createdObj : null;
       const eDate = p.supply_date || (validCreated ? validCreated.toISOString().slice(0, 10) : '');
 
-      let group = groups.get(mapKey);
+      let group = groups.get(supplierKey);
       if (!group) {
         group = {
-          key: mapKey,
-          entryKey,
-          label: (p.entry_id || '').trim(),
+          key: supplierKey,
           date: eDate,
           latestTime: validCreated,
           supplierName: resolvedName,
@@ -1155,7 +1137,7 @@ export default function ProductList() {
           stockVal: 0,
           invest: 0,
         };
-        groups.set(mapKey, group);
+        groups.set(supplierKey, group);
       }
 
       const sold = parseInt(p.total_sold_qty) || 0;
@@ -1171,13 +1153,14 @@ export default function ProductList() {
       group.invest += bought * pr;
       if (validCreated && (!group.latestTime || validCreated > group.latestTime)) {
         group.latestTime = validCreated;
+        if (eDate) group.date = eDate;
       }
     }
 
     return Array.from(groups.values()).sort(
       (a, b) => (b.latestTime?.getTime() || 0) - (a.latestTime?.getTime() || 0)
     );
-  }, [filteredProducts, supplierLookupMap, getProductEntryKey]);
+  }, [filteredProducts, supplierLookupMap]);
 
   const filteredSuppliers = useMemo(() => {
     const q = deferredSupplierSearch.toLowerCase();
@@ -1799,7 +1782,7 @@ export default function ProductList() {
             <div>
               <h4 className="text-xl font-semibold text-amber-900">Product Management</h4>
               <p className="text-xs text-amber-600/80 mt-1 font-medium">
-                See date & time wise bill entries with sold / in-stock counts directly. Click View to inspect products.
+                Combined stock, sold count, stock value, and investment per supplier. Click a supplier or View to see all entries inside.
               </p>
             </div>
             <button
@@ -1932,18 +1915,18 @@ export default function ProductList() {
                   <i className="fas fa-undo text-[10px]"></i> Reset Filters
                 </button>
                 <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap">
-                  {filteredProductEntries.length} {filteredProductEntries.length === 1 ? 'Entry' : 'Entries'} · {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
+                  {filteredProductEntries.length} {filteredProductEntries.length === 1 ? 'Supplier' : 'Suppliers'} · {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Direct Date & Time Wise Bill Entries Table */}
+          {/* Direct Supplier Grouped Summary Table */}
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-semibold border-b border-slate-200 tracking-wide">
                 <tr>
-                  <th className="py-2.5 px-3">Date & Time / Entry ID</th>
+                  <th className="py-2.5 px-3">Date & Time / Supplier</th>
                   <th className="py-2.5 px-3 text-center">Products</th>
                   <th className="py-2.5 px-3 text-center">Sold / In Stock</th>
                   <th className="py-2.5 px-3 text-right">Stock Value</th>
@@ -1996,7 +1979,7 @@ export default function ProductList() {
                     return (
                       <tr
                         key={ent.key}
-                        onClick={() => ent.supplier && openSupplierSheet(ent.supplier, { entryFilter: ent.entryKey })}
+                        onClick={() => ent.supplier && openSupplierSheet(ent.supplier)}
                         className={`hover:bg-indigo-50/60 transition-colors ${ent.supplier ? 'cursor-pointer' : ''}`}
                       >
                         <td className="py-3 px-3">
@@ -2008,15 +1991,25 @@ export default function ProductList() {
                                 {formattedTime}
                               </span>
                             )}
-                            {ent.label && (
-                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-semibold">
-                                {ent.label}
+                            {ent.supplier ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openSupplierSheet(ent.supplier);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                                title={`Open all products & entries for ${ent.supplierName}`}
+                              >
+                                <i className="fas fa-truck text-[10px]"></i>
+                                <span>{ent.supplierName}</span>
+                              </button>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[11px] inline-flex items-center gap-1.5">
+                                <i className="fas fa-truck text-slate-400 text-[10px]"></i>
+                                <span>{ent.supplierName}</span>
                               </span>
                             )}
-                            <span className="text-[11px] text-slate-500 font-medium inline-flex items-center gap-1 ml-1">
-                              <i className="fas fa-truck text-indigo-400 text-[10px]"></i>
-                              {ent.supplierName}
-                            </span>
                           </div>
                         </td>
                         <td className="py-3 px-3 text-center">
@@ -2039,7 +2032,7 @@ export default function ProductList() {
                           {ent.supplier ? (
                             <button
                               type="button"
-                              onClick={() => openSupplierSheet(ent.supplier, { entryFilter: ent.entryKey })}
+                              onClick={() => openSupplierSheet(ent.supplier)}
                               className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 hover:border-indigo-600 font-semibold text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <span>View</span>
