@@ -20,4 +20,7 @@ const inventoryTransactionSchema = new mongoose.Schema({
   transaction_date: { type: Date, default: Date.now },
 }, { timestamps: true });
 
+inventoryTransactionSchema.index({ reference_no: 1 });
+inventoryTransactionSchema.index({ transaction_date: -1 });
+
 export default mongoose.model('InventoryTransaction', inventoryTransactionSchema);

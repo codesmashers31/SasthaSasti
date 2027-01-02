@@ -681,73 +681,85 @@ export const saveProductDetail = async (req, res) => {
 
 export const deleteProduct = async (req, res) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.id);
+    const product = await Product.findByIdAndDelete(req.params.id).lean();
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
 
-    // Remove related inventory transactions so deleted products never linger in /inventory
-    const txOr = [
-      { product_id: product._id },
-      { product_id: String(product._id) },
-    ];
-    if (product.legacyId !== undefined && product.legacyId !== null) {
-      txOr.push({ product_id: product.legacyId });
-    }
-    if (product.sku) {
-      txOr.push(
-        { reference_no: `INIT-${product.sku}` },
-        { reference_no: `EDIT-${product.sku}` },
-        { reference_no: `RESTOCK-${product.sku}` },
-        { reference_no: product.sku }
-      );
-    }
-    await InventoryTransaction.deleteMany({ $or: txOr });
+    const userId = req.user ? req.user.legacyId || 1 : 1;
+    const userName = req.user ? req.user.name : 'System';
 
-    // Recalculate supplier total_purchased & balance_due from remaining products
-    if (product.supplier_id || product.supplier_name) {
-      let supplier = null;
-      if (product.supplier_id && mongoose.Types.ObjectId.isValid(String(product.supplier_id))) {
-        supplier = await Supplier.findById(product.supplier_id);
-      }
-      if (!supplier && product.supplier_id !== undefined && !isNaN(product.supplier_id)) {
-        supplier = await Supplier.findOne({ legacyId: Number(product.supplier_id) });
-      }
-      if (!supplier && product.supplier_name) {
-        supplier = await Supplier.findOne({ name: product.supplier_name });
-      }
-      if (supplier) {
-        const supOr = [{ supplier_id: supplier._id }, { supplier_id: String(supplier._id) }];
-        if (supplier.legacyId !== undefined && supplier.legacyId !== null) {
-          supOr.push({ supplier_id: supplier.legacyId });
-        }
-        if (supplier.name) {
-          supOr.push({ supplier_name: supplier.name });
-        }
-        const remainingProds = await Product.find({ $or: supOr }).lean();
-        const recalcPurchased = remainingProds.reduce((sum, p) => {
-          const sold = parseInt(p.total_sold_qty) || 0;
-          const stock = parseInt(p.current_stock) || 0;
-          const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
-          const pr = parseFloat(p.piece_rate) || 0;
-          return sum + (pr > 0 ? bought * pr : (parseFloat(p.purchase_price) || 0));
-        }, 0);
-        supplier.total_purchased = Math.round(recalcPurchased * 100) / 100;
-        supplier.balance_due = Math.max(0, Math.round((supplier.total_purchased - (supplier.total_paid || 0)) * 100) / 100);
-        supplier.outstanding_balance = supplier.balance_due;
-        supplier.payment_status = supplier.balance_due <= 0 ? 'Paid' : (supplier.total_paid || 0) > 0 ? 'Partially Paid' : 'Unpaid';
-        await supplier.save();
-      }
-    }
-
-    await ActivityLog.create({
-      user_id: req.user ? req.user.legacyId || 1 : 1,
-      user_name: req.user ? req.user.name : 'System',
-      action: 'delete',
-      module: 'products',
-      reference_code: product.sku,
-      description: `Deleted product: ${product.name}`,
-    });
-
+    // Respond immediately — run ledger cleanup, supplier recalc & audit log in background
     res.json({ success: true, message: 'Product deleted successfully' });
+
+    setImmediate(async () => {
+      try {
+        const txOr = [
+          { product_id: product._id },
+          { product_id: String(product._id) },
+        ];
+        if (product.legacyId !== undefined && product.legacyId !== null) {
+          txOr.push({ product_id: product.legacyId });
+        }
+        if (product.sku) {
+          txOr.push(
+            { reference_no: `INIT-${product.sku}` },
+            { reference_no: `EDIT-${product.sku}` },
+            { reference_no: `RESTOCK-${product.sku}` },
+            { reference_no: product.sku }
+          );
+        }
+
+        const bgTasks = [
+          InventoryTransaction.deleteMany({ $or: txOr }),
+          ActivityLog.create({
+            user_id: userId,
+            user_name: userName,
+            action: 'delete',
+            module: 'products',
+            reference_code: product.sku,
+            description: `Deleted product: ${product.name}`,
+          }),
+        ];
+
+        if (product.supplier_id || product.supplier_name) {
+          bgTasks.push((async () => {
+            let supplier = null;
+            if (product.supplier_id && mongoose.Types.ObjectId.isValid(String(product.supplier_id))) {
+              supplier = await Supplier.findById(product.supplier_id);
+            }
+            if (!supplier && product.supplier_id !== undefined && !isNaN(product.supplier_id)) {
+              supplier = await Supplier.findOne({ legacyId: Number(product.supplier_id) });
+            }
+            if (!supplier && product.supplier_name) {
+              supplier = await Supplier.findOne({ name: product.supplier_name });
+            }
+            if (supplier) {
+              const supOr = [{ supplier_id: supplier._id }, { supplier_id: String(supplier._id) }];
+              if (supplier.legacyId !== undefined && supplier.legacyId !== null) {
+                supOr.push({ supplier_id: supplier.legacyId });
+              }
+              if (supplier.name) supOr.push({ supplier_name: supplier.name });
+              const remainingProds = await Product.find({ $or: supOr }).lean();
+              const recalcPurchased = remainingProds.reduce((sum, p) => {
+                const sold = parseInt(p.total_sold_qty) || 0;
+                const stock = parseInt(p.current_stock) || 0;
+                const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
+                const pr = parseFloat(p.piece_rate) || 0;
+                return sum + (pr > 0 ? bought * pr : (parseFloat(p.purchase_price) || 0));
+              }, 0);
+              supplier.total_purchased = Math.round(recalcPurchased * 100) / 100;
+              supplier.balance_due = Math.max(0, Math.round((supplier.total_purchased - (supplier.total_paid || 0)) * 100) / 100);
+              supplier.outstanding_balance = supplier.balance_due;
+              supplier.payment_status = supplier.balance_due <= 0 ? 'Paid' : (supplier.total_paid || 0) > 0 ? 'Partially Paid' : 'Unpaid';
+              await supplier.save();
+            }
+          })());
+        }
+
+        await Promise.allSettled(bgTasks);
+      } catch (bgErr) {
+        console.error('Background deleteProduct cleanup error:', bgErr.message);
+      }
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -757,97 +769,112 @@ export const bulkDeleteProducts = async (req, res) => {
   try {
     const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
     const ids = [...new Set(rawIds.filter(Boolean).map(String))];
-    if (!ids.length) {
-      return res.status(400).json({ success: false, message: 'No products selected for deletion.' });
-    }
-
     const validObjectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
     if (!validObjectIds.length) {
       return res.status(400).json({ success: false, message: 'No valid product IDs provided.' });
     }
 
-    const toDelete = await Product.find({ _id: { $in: validObjectIds } }).lean();
+    const toDelete = await Product.find({ _id: { $in: validObjectIds } })
+      .select('_id legacyId sku supplier_id supplier_name')
+      .lean();
     if (!toDelete.length) {
       return res.status(404).json({ success: false, message: 'Selected products not found.' });
     }
 
-    const deleteIds = toDelete.map((p) => p._id);
-    await Product.deleteMany({ _id: { $in: deleteIds } });
+    await Product.deleteMany({ _id: { $in: toDelete.map((p) => p._id) } });
 
-    // Remove related inventory transactions
-    const txProductIds = [];
-    const txRefs = [];
-    const affectedSupplierKeys = new Set();
+    const userId = req.user ? req.user.legacyId || 1 : 1;
+    const userName = req.user ? req.user.name : 'System';
 
-    for (const p of toDelete) {
-      txProductIds.push(p._id, String(p._id));
-      if (p.legacyId !== undefined && p.legacyId !== null) txProductIds.push(p.legacyId);
-      if (p.sku) {
-        txRefs.push(`INIT-${p.sku}`, `EDIT-${p.sku}`, `RESTOCK-${p.sku}`, p.sku);
-      }
-      if (p.supplier_id) affectedSupplierKeys.add(`id:${String(p.supplier_id)}`);
-      if (p.supplier_name) affectedSupplierKeys.add(`name:${p.supplier_name}`);
-    }
-
-    const txOr = [];
-    if (txProductIds.length) txOr.push({ product_id: { $in: txProductIds } });
-    if (txRefs.length) txOr.push({ reference_no: { $in: txRefs } });
-    if (txOr.length) {
-      await InventoryTransaction.deleteMany({ $or: txOr });
-    }
-
-    // Recalculate totals for each affected supplier once
-    const updatedSupplierIds = new Set();
-    for (const key of affectedSupplierKeys) {
-      let supplier = null;
-      if (key.startsWith('id:')) {
-        const sid = key.slice(3);
-        if (mongoose.Types.ObjectId.isValid(sid)) {
-          supplier = await Supplier.findById(sid);
-        }
-        if (!supplier && !isNaN(sid)) {
-          supplier = await Supplier.findOne({ legacyId: Number(sid) });
-        }
-      } else {
-        supplier = await Supplier.findOne({ name: key.slice(5) });
-      }
-      if (!supplier || updatedSupplierIds.has(String(supplier._id))) continue;
-      updatedSupplierIds.add(String(supplier._id));
-
-      const supOr = [{ supplier_id: supplier._id }, { supplier_id: String(supplier._id) }];
-      if (supplier.legacyId !== undefined && supplier.legacyId !== null) {
-        supOr.push({ supplier_id: supplier.legacyId });
-      }
-      if (supplier.name) supOr.push({ supplier_name: supplier.name });
-
-      const remainingProds = await Product.find({ $or: supOr }).lean();
-      const recalcPurchased = remainingProds.reduce((sum, p) => {
-        const sold = parseInt(p.total_sold_qty) || 0;
-        const stock = parseInt(p.current_stock) || 0;
-        const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
-        const pr = parseFloat(p.piece_rate) || 0;
-        return sum + (pr > 0 ? bought * pr : (parseFloat(p.purchase_price) || 0));
-      }, 0);
-      supplier.total_purchased = Math.round(recalcPurchased * 100) / 100;
-      supplier.balance_due = Math.max(0, Math.round((supplier.total_purchased - (supplier.total_paid || 0)) * 100) / 100);
-      supplier.outstanding_balance = supplier.balance_due;
-      supplier.payment_status = supplier.balance_due <= 0 ? 'Paid' : (supplier.total_paid || 0) > 0 ? 'Partially Paid' : 'Unpaid';
-      await supplier.save();
-    }
-
-    await ActivityLog.create({
-      user_id: req.user ? req.user.legacyId || 1 : 1,
-      user_name: req.user ? req.user.name : 'System',
-      action: 'delete',
-      module: 'products',
-      reference_code: `BULK-${toDelete.length}`,
-      description: `Bulk deleted ${toDelete.length} product(s)`,
-    });
-
+    // Respond immediately — run inventory cleanup, supplier recalc & audit log in background
     res.json({
       success: true,
       deletedCount: toDelete.length,
       message: `${toDelete.length} product(s) deleted successfully.`,
+    });
+
+    setImmediate(async () => {
+      try {
+        const txProductIds = [];
+        const txRefs = [];
+        const affectedSupplierKeys = new Set();
+
+        for (const p of toDelete) {
+          txProductIds.push(p._id, String(p._id));
+          if (p.legacyId !== undefined && p.legacyId !== null) txProductIds.push(p.legacyId);
+          if (p.sku) txRefs.push(`INIT-${p.sku}`, `EDIT-${p.sku}`, `RESTOCK-${p.sku}`, p.sku);
+          if (p.supplier_id) affectedSupplierKeys.add(`id:${String(p.supplier_id)}`);
+          if (p.supplier_name) affectedSupplierKeys.add(`name:${p.supplier_name}`);
+        }
+
+        const bgTasks = [
+          ActivityLog.create({
+            user_id: userId,
+            user_name: userName,
+            action: 'delete',
+            module: 'products',
+            reference_code: `BULK-${toDelete.length}`,
+            description: `Bulk deleted ${toDelete.length} product(s)`,
+          }),
+        ];
+
+        const txOr = [];
+        if (txProductIds.length) txOr.push({ product_id: { $in: txProductIds } });
+        if (txRefs.length) txOr.push({ reference_no: { $in: txRefs } });
+        if (txOr.length) {
+          bgTasks.push(InventoryTransaction.deleteMany({ $or: txOr }));
+        }
+
+        if (affectedSupplierKeys.size) {
+          bgTasks.push((async () => {
+            const supplierQueries = Array.from(affectedSupplierKeys).map((key) => {
+              if (key.startsWith('id:')) {
+                const sid = key.slice(3);
+                if (mongoose.Types.ObjectId.isValid(sid)) return Supplier.findById(sid);
+                if (!isNaN(sid)) return Supplier.findOne({ legacyId: Number(sid) });
+                return Promise.resolve(null);
+              }
+              return Supplier.findOne({ name: key.slice(5) });
+            });
+            const suppliersFound = await Promise.all(supplierQueries);
+            const seen = new Set();
+            await Promise.all(
+              suppliersFound
+                .filter((s) => {
+                  if (!s || seen.has(String(s._id))) return false;
+                  seen.add(String(s._id));
+                  return true;
+                })
+                .map(async (supplier) => {
+                  const supOr = [{ supplier_id: supplier._id }, { supplier_id: String(supplier._id) }];
+                  if (supplier.legacyId !== undefined && supplier.legacyId !== null) {
+                    supOr.push({ supplier_id: supplier.legacyId });
+                  }
+                  if (supplier.name) supOr.push({ supplier_name: supplier.name });
+                  const remainingProds = await Product.find({ $or: supOr })
+                    .select('total_sold_qty current_stock total_purchased_qty piece_rate purchase_price')
+                    .lean();
+                  const recalcPurchased = remainingProds.reduce((sum, p) => {
+                    const sold = parseInt(p.total_sold_qty) || 0;
+                    const stock = parseInt(p.current_stock) || 0;
+                    const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
+                    const pr = parseFloat(p.piece_rate) || 0;
+                    return sum + (pr > 0 ? bought * pr : (parseFloat(p.purchase_price) || 0));
+                  }, 0);
+                  supplier.total_purchased = Math.round(recalcPurchased * 100) / 100;
+                  supplier.balance_due = Math.max(0, Math.round((supplier.total_purchased - (supplier.total_paid || 0)) * 100) / 100);
+                  supplier.outstanding_balance = supplier.balance_due;
+                  supplier.payment_status = supplier.balance_due <= 0 ? 'Paid' : (supplier.total_paid || 0) > 0 ? 'Partially Paid' : 'Unpaid';
+                  await supplier.save();
+                })
+            );
+          })());
+        }
+
+        await Promise.allSettled(bgTasks);
+      } catch (bgErr) {
+        console.error('Background bulkDeleteProducts cleanup error:', bgErr.message);
+      }
     });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to delete products: ' + err.message });

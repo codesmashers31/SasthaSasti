@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/client';
+import { useToast } from '../../context/ToastContext';
+import { readSwrCache, writeSwrCache } from '../../utils/swrCache';
 import { printHtml } from '../../utils/printHtml';
 import { buildThermalReceiptHtml, buildA4InvoiceHtml } from '../../utils/receiptTemplate';
 
 export default function CustomerInvoices() {
-  const [invoices, setInvoices] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const { showToast } = useToast();
+  const cachedInvoices = readSwrCache('customer_invoices');
+  const [invoices, setInvoices] = useState(() => cachedInvoices?.data || []);
+  const [loading, setLoading] = useState(() => !cachedInvoices);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState([]);
   const [deletingInvoiceId, setDeletingInvoiceId] = useState(null);
@@ -23,7 +27,7 @@ export default function CustomerInvoices() {
   // Pagination
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const [pagination, setPagination] = useState({
+  const [pagination, setPagination] = useState(() => cachedInvoices?.pagination || {
     page: 1,
     limit: 20,
     total: 0,
@@ -31,7 +35,7 @@ export default function CustomerInvoices() {
   });
 
   // Metrics
-  const [metrics, setMetrics] = useState({
+  const [metrics, setMetrics] = useState(() => cachedInvoices?.metrics || {
     total_sales: 0,
     total_paid: 0,
     total_due: 0,
@@ -40,7 +44,7 @@ export default function CustomerInvoices() {
     due_count: 0,
   });
 
-  const [storeSettings, setStoreSettings] = useState({
+  const [storeSettings, setStoreSettings] = useState(() => readSwrCache('store_settings') || {
     company_name: 'Sastha Sasti Enterprises',
     company_gstin: '',
     company_phone: '',
@@ -71,7 +75,7 @@ export default function CustomerInvoices() {
 
   const fetchInvoices = async (targetPage = page, targetLimit = limit) => {
     try {
-      setLoading(true);
+      if (!invoices.length) setLoading(true);
       const queryParams = new URLSearchParams({
         page: String(targetPage),
         limit: String(targetLimit),
@@ -86,19 +90,24 @@ export default function CustomerInvoices() {
       const res = await api.get(`/billing/invoices?${queryParams.toString()}`);
       if (res && res.data) {
         setInvoices(res.data);
-        if (res.metrics) {
-          setMetrics(res.metrics);
+        const nextMetrics = res.metrics || null;
+        if (nextMetrics) {
+          setMetrics(nextMetrics);
         } else {
           calculateMetrics(res.data);
         }
-        if (res.pagination) {
-          setPagination(res.pagination);
-        } else {
-          setPagination({
-            page: targetPage,
-            limit: targetLimit,
-            total: res.data.length,
-            totalPages: Math.ceil(res.data.length / targetLimit) || 1,
+        const nextPagination = res.pagination || {
+          page: targetPage,
+          limit: targetLimit,
+          total: res.data.length,
+          totalPages: Math.ceil(res.data.length / targetLimit) || 1,
+        };
+        setPagination(nextPagination);
+        if (targetPage === 1 && !search.trim() && !salesMode && !paymentStatus && !paymentMethod && !dateFrom && !dateTo) {
+          writeSwrCache('customer_invoices', {
+            data: res.data,
+            metrics: nextMetrics || metrics,
+            pagination: nextPagination,
           });
         }
       }
@@ -218,25 +227,50 @@ export default function CustomerInvoices() {
     if (!reason) return;
     try {
       await api.post(`/billing/invoices/${id}/cancel`, { reason });
-      alert(`Invoice #${invNo} cancelled successfully.`);
-      fetchInvoices();
+      showToast('success', `Invoice #${invNo} cancelled successfully.`);
+      setInvoices((prev) => prev.map((inv) => (String(inv._id || inv.id) === String(id) ? { ...inv, status: 'cancelled' } : inv)));
       setSelectedInvoice(null);
     } catch (err) {
-      alert(err.message || 'Failed to cancel invoice');
+      showToast('error', err.message || 'Failed to cancel invoice');
     }
   };
 
   const handleDeleteInvoice = async (id, invNo) => {
     if (!window.confirm(`Permanently delete Invoice #${invNo}? Stock & sold counts will be reverted automatically.`)) return;
+    const prevInvoices = invoices;
+    const prevMetrics = metrics;
+    const prevPagination = pagination;
+    const targetId = String(id);
+    const nextInvoices = prevInvoices.filter((inv) => String(inv._id || inv.id) !== targetId);
+
+    // Optimistic UI update (0ms)
+    setInvoices(nextInvoices);
+    setSelectedInvoiceIds((prev) => prev.filter((x) => x !== targetId));
+    setSelectedInvoice((prev) => (prev && String(prev._id || prev.id) === targetId ? null : prev));
+    const removed = prevInvoices.find((inv) => String(inv._id || inv.id) === targetId);
+    const removedTotal = parseFloat(removed?.grand_total) || 0;
+    const removedPaid = parseFloat(removed?.paid_amount) || 0;
+    const nextMetrics = {
+      ...prevMetrics,
+      total_sales: Math.max(0, prevMetrics.total_sales - removedTotal),
+      total_paid: Math.max(0, prevMetrics.total_paid - removedPaid),
+      total_due: Math.max(0, prevMetrics.total_due - Math.max(0, removedTotal - removedPaid)),
+      total_invoices: Math.max(0, prevMetrics.total_invoices - 1),
+    };
+    const nextPagination = { ...prevPagination, total: Math.max(0, prevPagination.total - 1) };
+    setMetrics(nextMetrics);
+    setPagination(nextPagination);
+    writeSwrCache('customer_invoices', { data: nextInvoices, metrics: nextMetrics, pagination: nextPagination });
+    showToast('success', `Invoice #${invNo} deleted.`);
+
     try {
-      setDeletingInvoiceId(id);
       await api.delete(`/billing/invoices/${id}`);
-      setSelectedInvoiceIds((prev) => prev.filter((x) => x !== String(id)));
-      setSelectedInvoice((prev) => (prev && (prev._id || prev.id) === id ? null : prev));
-      alert(`Invoice #${invNo} deleted successfully.`);
-      fetchInvoices();
     } catch (err) {
-      alert(err.message || 'Failed to delete invoice');
+      setInvoices(prevInvoices);
+      setMetrics(prevMetrics);
+      setPagination(prevPagination);
+      writeSwrCache('customer_invoices', { data: prevInvoices, metrics: prevMetrics, pagination: prevPagination });
+      showToast('error', err.message || 'Failed to delete invoice');
     } finally {
       setDeletingInvoiceId(null);
     }
@@ -261,16 +295,44 @@ export default function CustomerInvoices() {
 
   const handleBulkDeleteInvoices = async () => {
     if (!selectedInvoiceIds.length) return;
-    if (!window.confirm(`Permanently delete ${selectedInvoiceIds.length} selected invoice(s)? Stock & sold counts will be reverted automatically.`)) return;
+    const idsToDelete = [...selectedInvoiceIds];
+    if (!window.confirm(`Permanently delete ${idsToDelete.length} selected invoice(s)? Stock & sold counts will be reverted automatically.`)) return;
+
+    const prevInvoices = invoices;
+    const prevMetrics = metrics;
+    const prevPagination = pagination;
+    const idSet = new Set(idsToDelete);
+    const nextInvoices = prevInvoices.filter((inv) => !idSet.has(String(inv._id || inv.id)));
+    const removedRows = prevInvoices.filter((inv) => idSet.has(String(inv._id || inv.id)));
+    const removedSales = removedRows.reduce((s, r) => s + (parseFloat(r.grand_total) || 0), 0);
+    const removedPaid = removedRows.reduce((s, r) => s + (parseFloat(r.paid_amount) || 0), 0);
+    const nextMetrics = {
+      ...prevMetrics,
+      total_sales: Math.max(0, prevMetrics.total_sales - removedSales),
+      total_paid: Math.max(0, prevMetrics.total_paid - removedPaid),
+      total_due: Math.max(0, prevMetrics.total_due - Math.max(0, removedSales - removedPaid)),
+      total_invoices: Math.max(0, prevMetrics.total_invoices - removedRows.length),
+    };
+    const nextPagination = { ...prevPagination, total: Math.max(0, prevPagination.total - removedRows.length) };
+
+    // Optimistic UI update (0ms)
+    setInvoices(nextInvoices);
+    setSelectedInvoiceIds([]);
+    setSelectedInvoice(null);
+    setMetrics(nextMetrics);
+    setPagination(nextPagination);
+    writeSwrCache('customer_invoices', { data: nextInvoices, metrics: nextMetrics, pagination: nextPagination });
+    showToast('success', `${idsToDelete.length} invoice(s) deleted.`);
+
     try {
       setBulkDeleting(true);
-      const res = await api.post('/billing/invoices/bulk-delete', { ids: selectedInvoiceIds });
-      alert(res?.message || `${selectedInvoiceIds.length} invoice(s) deleted successfully.`);
-      setSelectedInvoiceIds([]);
-      setSelectedInvoice(null);
-      fetchInvoices();
+      await api.post('/billing/invoices/bulk-delete', { ids: idsToDelete });
     } catch (err) {
-      alert(err.message || 'Failed to delete selected invoices');
+      setInvoices(prevInvoices);
+      setMetrics(prevMetrics);
+      setPagination(prevPagination);
+      writeSwrCache('customer_invoices', { data: prevInvoices, metrics: prevMetrics, pagination: prevPagination });
+      showToast('error', err.message || 'Failed to delete selected invoices');
     } finally {
       setBulkDeleting(false);
     }

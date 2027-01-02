@@ -18,4 +18,7 @@ const paymentSchema = new mongoose.Schema({
   created_by: { type: mongoose.Schema.Types.Mixed, default: 1 },
 }, { timestamps: true });
 
+paymentSchema.index({ invoice_id: 1 });
+paymentSchema.index({ createdAt: -1 });
+
 export default mongoose.model('Payment', paymentSchema);

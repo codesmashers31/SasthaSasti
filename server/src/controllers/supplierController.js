@@ -434,30 +434,40 @@ export const saveWithProducts = async (req, res) => {
 export const deleteSupplier = async (req, res) => {
   try {
     const id = req.params.id;
-    let supplier = await Supplier.findById(id);
+    let supplier = /^[0-9a-fA-F]{24}$/.test(String(id)) ? await Supplier.findByIdAndDelete(id).lean() : null;
     if (!supplier) {
-      supplier = await Supplier.findOne({ $or: [{ legacyId: Number(id) }, { supplier_code: id }] });
+      supplier = await Supplier.findOneAndDelete({
+        $or: [...(!isNaN(id) ? [{ legacyId: Number(id) }] : []), { supplier_code: id }],
+      }).lean();
     }
     if (!supplier) {
       return res.status(404).json({ success: false, message: 'Supplier not found' });
     }
 
-    const suppLegacyId = supplier.legacyId || supplier._id;
+    const userId = req.user ? req.user.legacyId || 1 : 1;
+    const userName = req.user ? req.user.name : 'System';
 
-    // Delete associated products & transactions
-    await Product.deleteMany({ $or: [{ supplier_id: supplier._id }, { supplier_id: suppLegacyId }] });
-    await Supplier.findByIdAndDelete(supplier._id);
-
-    await ActivityLog.create({
-      user_id: req.user ? req.user.legacyId || 1 : 1,
-      user_name: req.user ? req.user.name : 'System',
-      action: 'delete',
-      module: 'suppliers',
-      reference_code: supplier.supplier_code,
-      description: `Deleted supplier ${supplier.name}`,
-    });
-
+    // Respond immediately — remove linked products & audit log in background
     res.json({ success: true, message: 'Supplier deleted successfully.' });
+
+    setImmediate(async () => {
+      try {
+        const suppLegacyId = supplier.legacyId || supplier._id;
+        await Promise.allSettled([
+          Product.deleteMany({ $or: [{ supplier_id: supplier._id }, { supplier_id: String(supplier._id) }, { supplier_id: suppLegacyId }] }),
+          ActivityLog.create({
+            user_id: userId,
+            user_name: userName,
+            action: 'delete',
+            module: 'suppliers',
+            reference_code: supplier.supplier_code,
+            description: `Deleted supplier ${supplier.name}`,
+          }),
+        ]);
+      } catch (bgErr) {
+        console.error('Background deleteSupplier cleanup error:', bgErr.message);
+      }
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to delete supplier: ' + err.message });
   }
@@ -471,55 +481,66 @@ export const bulkDeleteSuppliers = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No suppliers selected for deletion.' });
     }
 
-    const orClauses = [];
-    for (const id of ids) {
-      if (/^[0-9a-fA-F]{24}$/.test(id)) orClauses.push({ _id: id });
-      else if (!isNaN(id)) orClauses.push({ legacyId: Number(id) });
-      else orClauses.push({ supplier_code: id });
-    }
+    const orClauses = ids.map((id) => {
+      if (/^[0-9a-fA-F]{24}$/.test(id)) return { _id: id };
+      if (!isNaN(id)) return { legacyId: Number(id) };
+      return { supplier_code: id };
+    });
 
-    const toDelete = await Supplier.find({ $or: orClauses }).lean();
+    const toDelete = await Supplier.find({ $or: orClauses })
+      .select('_id legacyId supplier_code name')
+      .lean();
     if (!toDelete.length) {
       return res.status(404).json({ success: false, message: 'Selected suppliers not found.' });
     }
 
     const suppMongoIds = toDelete.map((s) => s._id);
-    const suppStringIds = toDelete.map((s) => String(s._id));
-    const suppLegacyIds = toDelete.map((s) => s.legacyId).filter((v) => v !== undefined && v !== null);
-
-    const prodOr = [
-      { supplier_id: { $in: [...suppMongoIds, ...suppStringIds, ...suppLegacyIds] } },
-    ];
-    const prodList = await Product.find({ $or: prodOr }).lean();
-    if (prodList.length) {
-      const pIds = prodList.map((p) => p._id);
-      const txPIds = prodList.flatMap((p) => [p._id, String(p._id), ...(p.legacyId != null ? [p.legacyId] : [])]);
-      const txRefs = prodList.flatMap((p) => (p.sku ? [`INIT-${p.sku}`, `EDIT-${p.sku}`, `RESTOCK-${p.sku}`, p.sku] : []));
-      await Product.deleteMany({ _id: { $in: pIds } });
-      if (txPIds.length || txRefs.length) {
-        const txOr = [];
-        if (txPIds.length) txOr.push({ product_id: { $in: txPIds } });
-        if (txRefs.length) txOr.push({ reference_no: { $in: txRefs } });
-        await InventoryTransaction.deleteMany({ $or: txOr });
-      }
-    }
-
     await Supplier.deleteMany({ _id: { $in: suppMongoIds } });
 
-    await ActivityLog.create({
-      user_id: req.user ? req.user.legacyId || 1 : 1,
-      user_name: req.user ? req.user.name : 'System',
-      action: 'delete',
-      module: 'suppliers',
-      reference_code: `BULK-${toDelete.length}`,
-      description: `Bulk deleted ${toDelete.length} supplier(s) and ${prodList.length} associated product(s)`,
-    });
+    const userId = req.user ? req.user.legacyId || 1 : 1;
+    const userName = req.user ? req.user.name : 'System';
 
+    // Respond immediately — remove linked products/txs & log in background
     res.json({
       success: true,
       deletedCount: toDelete.length,
-      deletedProductsCount: prodList.length,
       message: `${toDelete.length} supplier(s) deleted successfully.`,
+    });
+
+    setImmediate(async () => {
+      try {
+        const suppStringIds = toDelete.map((s) => String(s._id));
+        const suppLegacyIds = toDelete.map((s) => s.legacyId).filter((v) => v !== undefined && v !== null);
+        const prodList = await Product.find({
+          supplier_id: { $in: [...suppMongoIds, ...suppStringIds, ...suppLegacyIds] },
+        }).select('_id legacyId sku').lean();
+
+        const bgTasks = [
+          ActivityLog.create({
+            user_id: userId,
+            user_name: userName,
+            action: 'delete',
+            module: 'suppliers',
+            reference_code: `BULK-${toDelete.length}`,
+            description: `Bulk deleted ${toDelete.length} supplier(s) and ${prodList.length} associated product(s)`,
+          }),
+        ];
+
+        if (prodList.length) {
+          const pIds = prodList.map((p) => p._id);
+          const txPIds = prodList.flatMap((p) => [p._id, String(p._id), ...(p.legacyId != null ? [p.legacyId] : [])]);
+          const txRefs = prodList.flatMap((p) => (p.sku ? [`INIT-${p.sku}`, `EDIT-${p.sku}`, `RESTOCK-${p.sku}`, p.sku] : []));
+          bgTasks.push(Product.deleteMany({ _id: { $in: pIds } }));
+          const txOr = [];
+          if (txPIds.length) txOr.push({ product_id: { $in: txPIds } });
+          if (txRefs.length) txOr.push({ reference_no: { $in: txRefs } });
+          if (txOr.length) bgTasks.push(InventoryTransaction.deleteMany({ $or: txOr }));
+        }
+
+        await Promise.allSettled(bgTasks);
+      } catch (bgErr) {
+        console.error('Background bulkDeleteSuppliers cleanup error:', bgErr.message);
+      }
     });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to delete suppliers: ' + err.message });

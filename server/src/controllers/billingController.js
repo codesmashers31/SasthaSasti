@@ -552,94 +552,156 @@ export const cancelInvoice = async (req, res) => {
   }
 };
 
-const revertAndRemoveInvoice = async (invoice) => {
+const revertInvoicesBatch = async (invoices) => {
   const isMongoId = (id) => typeof id === 'string' && id.length === 24 && /^[0-9a-fA-F]{24}$/.test(id);
+  const activeInvoices = invoices.filter((inv) => inv.status !== 'cancelled');
+  const allInvNos = invoices.map((inv) => inv.invoice_no).filter(Boolean);
+  const allInvIds = invoices.map((inv) => inv._id);
 
-  // Restore inventory & decrement sold stats only if invoice wasn't already cancelled
-  if (invoice.status !== 'cancelled') {
-    for (const item of invoice.items || []) {
-      let prod = null;
+  // Collect all stock/sold reversals across active invoices in parallel
+  const prodMongoIds = new Set();
+  const prodSkus = new Set();
+  const prodLegacyIds = new Set();
+  const prodNames = new Set();
+
+  for (const inv of activeInvoices) {
+    for (const item of inv.items || []) {
       const pid = item.product_id ? String(item.product_id) : '';
-      if (isMongoId(pid)) {
-        prod = await Product.findById(pid);
-      }
-      if (!prod && item.product_code) {
-        prod = await Product.findOne({ sku: item.product_code });
-      }
-      if (!prod && pid && !isNaN(pid)) {
-        prod = await Product.findOne({ legacyId: Number(pid) });
-      }
-      if (!prod && item.product_name) {
-        prod = await Product.findOne({ name: item.product_name });
-      }
-      if (prod) {
-        const qty = Number(item.quantity) || 0;
-        prod.current_stock = (Number(prod.current_stock) || 0) + qty;
-        prod.total_sold_qty = Math.max(0, (Number(prod.total_sold_qty) || 0) - qty);
-        prod.total_sales_revenue = Math.max(
-          0,
-          Math.round(((Number(prod.total_sales_revenue) || 0) - (Number(item.total_amount) || 0)) * 100) / 100
-        );
-        await prod.save();
-      }
-    }
-
-    // Reverse customer due balance if any
-    if ((Number(invoice.balance_amount) || 0) > 0 && invoice.customer_id) {
-      let cust = null;
-      const cid = String(invoice.customer_id);
-      if (isMongoId(cid)) cust = await Customer.findById(cid);
-      else if (!isNaN(cid)) cust = await Customer.findOne({ legacyId: Number(cid) });
-      if (cust) {
-        cust.current_balance = Math.max(0, (Number(cust.current_balance) || 0) - (Number(invoice.balance_amount) || 0));
-        await cust.save();
-      }
-    }
-
-    // Reverse account balance if money was recorded for this invoice
-    const paidAmt = Number(invoice.paid_amount) || 0;
-    if (paidAmt > 0) {
-      const accTx = await AccountTransaction.findOne({ reference_type: 'invoice', reference_no: invoice.invoice_no });
-      if (accTx) {
-        const aid = accTx.account_id ? String(accTx.account_id) : '';
-        let account = null;
-        if (isMongoId(aid)) account = await Account.findById(aid);
-        else if (aid && !isNaN(aid)) account = await Account.findOne({ legacyId: Number(aid) });
-        if (account) {
-          account.current_balance = (Number(account.current_balance) || 0) - (Number(accTx.amount) || paidAmt);
-          await account.save();
-        }
-      }
+      if (isMongoId(pid)) prodMongoIds.add(pid);
+      else if (pid && !isNaN(pid)) prodLegacyIds.add(Number(pid));
+      if (item.product_code) prodSkus.add(item.product_code);
+      if (item.product_name) prodNames.add(item.product_name);
     }
   }
 
-  // Clean up related records and delete the invoice
-  await Promise.all([
-    InventoryTransaction.deleteMany({ reference_no: invoice.invoice_no }),
-    AccountTransaction.deleteMany({ reference_type: 'invoice', reference_no: invoice.invoice_no }),
-    Payment.deleteMany({ invoice_id: invoice._id }),
-    Invoice.findByIdAndDelete(invoice._id),
+  const prodOr = [];
+  if (prodMongoIds.size) prodOr.push({ _id: { $in: Array.from(prodMongoIds) } });
+  if (prodSkus.size) prodOr.push({ sku: { $in: Array.from(prodSkus) } });
+  if (prodLegacyIds.size) prodOr.push({ legacyId: { $in: Array.from(prodLegacyIds) } });
+  if (prodNames.size) prodOr.push({ name: { $in: Array.from(prodNames) } });
+
+  const [foundProds, accTxs] = await Promise.all([
+    prodOr.length ? Product.find({ $or: prodOr }).select('_id legacyId sku name current_stock total_sold_qty total_sales_revenue').lean() : Promise.resolve([]),
+    allInvNos.length ? AccountTransaction.find({ reference_type: 'invoice', reference_no: { $in: allInvNos } }).lean() : Promise.resolve([]),
   ]);
+
+  const byId = new Map(foundProds.map((p) => [String(p._id), p]));
+  const bySku = new Map(foundProds.filter((p) => p.sku).map((p) => [p.sku, p]));
+  const byLegacy = new Map(foundProds.filter((p) => p.legacyId != null).map((p) => [Number(p.legacyId), p]));
+  const byName = new Map(foundProds.map((p) => [p.name, p]));
+
+  const deltaMap = new Map();
+  const custBalanceDelta = new Map();
+  for (const inv of activeInvoices) {
+    for (const item of inv.items || []) {
+      const pid = item.product_id ? String(item.product_id) : '';
+      const prod =
+        (isMongoId(pid) ? byId.get(pid) : null) ||
+        (item.product_code ? bySku.get(item.product_code) : null) ||
+        (pid && !isNaN(pid) ? byLegacy.get(Number(pid)) : null) ||
+        (item.product_name ? byName.get(item.product_name) : null);
+      if (!prod) continue;
+      const key = String(prod._id);
+      const curr = deltaMap.get(key) || { prod, qty: 0, rev: 0 };
+      curr.qty += Number(item.quantity) || 0;
+      curr.rev += Number(item.total_amount) || 0;
+      deltaMap.set(key, curr);
+    }
+    const bal = Number(inv.balance_amount) || 0;
+    if (bal > 0 && inv.customer_id) {
+      const cid = String(inv.customer_id);
+      custBalanceDelta.set(cid, (custBalanceDelta.get(cid) || 0) + bal);
+    }
+  }
+
+  const bulkOps = Array.from(deltaMap.values()).map(({ prod, qty, rev }) => ({
+    updateOne: {
+      filter: { _id: prod._id },
+      update: {
+        $set: {
+          current_stock: (Number(prod.current_stock) || 0) + qty,
+          total_sold_qty: Math.max(0, (Number(prod.total_sold_qty) || 0) - qty),
+          total_sales_revenue: Math.max(0, Math.round(((Number(prod.total_sales_revenue) || 0) - rev) * 100) / 100),
+        },
+      },
+    },
+  }));
+
+  const tasks = [
+    bulkOps.length ? Product.bulkWrite(bulkOps) : Promise.resolve(),
+    allInvNos.length ? InventoryTransaction.deleteMany({ reference_no: { $in: allInvNos } }) : Promise.resolve(),
+    allInvNos.length ? AccountTransaction.deleteMany({ reference_type: 'invoice', reference_no: { $in: allInvNos } }) : Promise.resolve(),
+    allInvIds.length ? Payment.deleteMany({ invoice_id: { $in: allInvIds } }) : Promise.resolve(),
+  ];
+
+  // Reverse customer due balances in parallel
+  for (const [cid, amt] of custBalanceDelta.entries()) {
+    const query = isMongoId(cid) ? { _id: cid } : (!isNaN(cid) ? { legacyId: Number(cid) } : null);
+    if (query) {
+      tasks.push(
+        Customer.findOne(query).then((cust) => {
+          if (cust) {
+            cust.current_balance = Math.max(0, (Number(cust.current_balance) || 0) - amt);
+            return cust.save();
+          }
+        })
+      );
+    }
+  }
+
+  // Reverse account balances in parallel
+  const accDelta = new Map();
+  for (const tx of accTxs) {
+    if (!tx.account_id) continue;
+    const aid = String(tx.account_id);
+    accDelta.set(aid, (accDelta.get(aid) || 0) + (Number(tx.amount) || 0));
+  }
+  for (const [aid, amt] of accDelta.entries()) {
+    const query = isMongoId(aid) ? { _id: aid } : (!isNaN(aid) ? { legacyId: Number(aid) } : null);
+    if (query) {
+      tasks.push(
+        Account.findOne(query).then((acc) => {
+          if (acc) {
+            acc.current_balance = (Number(acc.current_balance) || 0) - amt;
+            return acc.save();
+          }
+        })
+      );
+    }
+  }
+
+  await Promise.allSettled(tasks);
 };
 
 export const deleteInvoice = async (req, res) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
+    const invoice = await Invoice.findByIdAndDelete(req.params.id).lean();
     if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
 
     const invNo = invoice.invoice_no;
-    await revertAndRemoveInvoice(invoice);
+    const userId = req.user ? req.user.legacyId || 1 : 1;
+    const userName = req.user ? req.user.name : 'System';
 
-    await ActivityLog.create({
-      user_id: req.user ? req.user.legacyId || 1 : 1,
-      user_name: req.user ? req.user.name : 'System',
-      action: 'delete',
-      module: 'billing',
-      reference_code: invNo,
-      description: `Deleted invoice ${invNo} and reverted stock/sold counts`,
-    });
-
+    // Respond immediately — revert stock, sold stats, balances & logs in background
     res.json({ success: true, message: `Invoice ${invNo} deleted successfully.` });
+
+    setImmediate(async () => {
+      try {
+        await Promise.allSettled([
+          revertInvoicesBatch([invoice]),
+          ActivityLog.create({
+            user_id: userId,
+            user_name: userName,
+            action: 'delete',
+            module: 'billing',
+            reference_code: invNo,
+            description: `Deleted invoice ${invNo} and reverted stock/sold counts`,
+          }),
+        ]);
+      } catch (bgErr) {
+        console.error('Background deleteInvoice cleanup error:', bgErr.message);
+      }
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to delete invoice: ' + err.message });
   }
@@ -654,28 +716,39 @@ export const bulkDeleteInvoices = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No valid invoice IDs selected.' });
     }
 
-    const invoices = await Invoice.find({ _id: { $in: validObjectIds } });
+    const invoices = await Invoice.find({ _id: { $in: validObjectIds } }).lean();
     if (!invoices.length) {
       return res.status(404).json({ success: false, message: 'Selected invoices not found.' });
     }
 
-    for (const inv of invoices) {
-      await revertAndRemoveInvoice(inv);
-    }
+    await Invoice.deleteMany({ _id: { $in: invoices.map((i) => i._id) } });
 
-    await ActivityLog.create({
-      user_id: req.user ? req.user.legacyId || 1 : 1,
-      user_name: req.user ? req.user.name : 'System',
-      action: 'delete',
-      module: 'billing',
-      reference_code: `BULK-${invoices.length}`,
-      description: `Bulk deleted ${invoices.length} invoice(s) and reverted stock/sold counts`,
-    });
+    const userId = req.user ? req.user.legacyId || 1 : 1;
+    const userName = req.user ? req.user.name : 'System';
 
+    // Respond immediately — revert stock, sold stats, balances & logs in background
     res.json({
       success: true,
       deletedCount: invoices.length,
       message: `${invoices.length} invoice(s) deleted successfully.`,
+    });
+
+    setImmediate(async () => {
+      try {
+        await Promise.allSettled([
+          revertInvoicesBatch(invoices),
+          ActivityLog.create({
+            user_id: userId,
+            user_name: userName,
+            action: 'delete',
+            module: 'billing',
+            reference_code: `BULK-${invoices.length}`,
+            description: `Bulk deleted ${invoices.length} invoice(s) and reverted stock/sold counts`,
+          }),
+        ]);
+      } catch (bgErr) {
+        console.error('Background bulkDeleteInvoices cleanup error:', bgErr.message);
+      }
     });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to delete invoices: ' + err.message });

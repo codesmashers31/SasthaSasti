@@ -11,7 +11,6 @@ import PosTerminal from './pages/pos/PosTerminal';
 // Route module importers (reused for both React.lazy and hover prefetching)
 const pageImporters = {
   dashboard: () => import('./pages/Dashboard'),
-  pos: () => import('./pages/pos/PosTerminal'),
   customerInvoices: () => import('./pages/invoices/CustomerInvoices'),
   supplierInvoices: () => import('./pages/invoices/SupplierInvoices'),
   products: () => import('./pages/products/ProductList'),
@@ -40,8 +39,6 @@ const prefetchedRoutes = new Set();
 const routePathMap = {
   '/': 'dashboard',
   '/dashboard': 'dashboard',
-  '/pos': 'pos',
-  '/billing': 'pos',
   '/customer-invoices': 'customerInvoices',
   '/invoices': 'customerInvoices',
   '/billing/invoices': 'supplierInvoices',

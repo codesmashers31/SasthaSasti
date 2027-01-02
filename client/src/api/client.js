@@ -19,7 +19,7 @@ const api = axios.create({
 // High-speed In-Memory Cache & In-Flight Request Deduplication
 const apiCache = new Map();
 const inFlightRequests = new Map();
-const DEFAULT_TTL_MS = 60000; // 60 seconds
+const DEFAULT_TTL_MS = 120000; // 2 minutes (auto-invalidated on mutations)
 
 // Endpoints that are POST but read-only (do NOT invalidate cache)
 const READ_ONLY_POST_PATHS = ['/products/scan'];

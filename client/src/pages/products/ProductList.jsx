@@ -17,6 +17,7 @@ export default function ProductList() {
   const [selectedProductIds, setSelectedProductIds] = useState([]);
   const [bulkDeletingSuppliers, setBulkDeletingSuppliers] = useState(false);
   const [bulkDeletingProducts, setBulkDeletingProducts] = useState(false);
+  const [visibleProductLimit, setVisibleProductLimit] = useState(50);
 
   // Data State (Instant SWR hydration from localStorage for 0ms initial paint)
   const [products, setProducts] = useState(() => readSwrCache('products_list') || readSwrCache('sastha_pos_catalog') || []);
@@ -268,20 +269,13 @@ export default function ProductList() {
   const fetchInitialData = useCallback(async (force = false) => {
     const reqOpts = force ? { skipCache: true } : undefined;
     try {
-      const [pRes, sRes, cRes, scRes, bRes] = await Promise.all([
+      // Only fetch core catalog data upfront; barcode settings & supplier invoices load lazily per tab
+      const [pRes, sRes, cRes, scRes] = await Promise.all([
         api.get('/products?limit=500', reqOpts),
         api.get('/suppliers?limit=500', reqOpts),
         api.get('/categories', reqOpts),
         api.get('/subcategories', reqOpts),
-        api.get('/barcode/settings', reqOpts).catch(() => ({ data: {} })),
       ]);
-
-      if (bRes && bRes.data) {
-        if (bRes.data.prefix !== undefined) setBarcodePrefix(bRes.data.prefix);
-        if (bRes.data.separator !== undefined) setBarcodeSeparator(bRes.data.separator);
-        if (bRes.data.numberLength) setBarcodeDigits(bRes.data.numberLength);
-        loadedTabsRef.current.barcode = true;
-      }
 
       const pData = Array.isArray(pRes) ? pRes : (pRes?.data || []);
       const sData = Array.isArray(sRes) ? sRes : (sRes?.data || []);
@@ -299,7 +293,6 @@ export default function ProductList() {
       writeSwrCache('sastha_pos_categories', cData);
       writeSwrCache('subcategories', scData);
 
-      // Refresh secondary tabs only if already loaded or forced
       if (force) {
         if (loadedTabsRef.current.invoices) fetchTabExtras('invoice-section', true);
         if (loadedTabsRef.current.barcode) fetchTabExtras('barcode-section', true);
@@ -920,13 +913,28 @@ export default function ProductList() {
 
   const handleDeleteSupplier = async (id, name) => {
     if (!window.confirm(`Are you sure you want to delete supplier "${name}"? This action cannot be undone.`)) return;
+    const prevSuppliers = suppliers;
+    const prevProducts = products;
+    const targetId = String(id);
+    const nextSuppliers = prevSuppliers.filter((s) => String(s._id || s.id) !== targetId);
+    const nextProducts = prevProducts.filter((p) => String(p.supplier_id) !== targetId && p.supplier_name !== name);
+
+    // Optimistic UI update (0ms)
+    setSuppliers(nextSuppliers);
+    setProducts(nextProducts);
+    setSelectedSupplierIds((prev) => prev.filter((x) => x !== targetId));
+    writeSwrCache('suppliers_list', nextSuppliers);
+    writeSwrCache('products_list', nextProducts);
+    showToast('success', `Supplier "${name}" deleted.`);
+
     try {
-      setDeletingSupplierId(id);
       await api.delete(`/suppliers/${id}`);
-      setSelectedSupplierIds((prev) => prev.filter((x) => x !== String(id)));
-      showToast('success', `Supplier "${name}" deleted successfully.`);
-      fetchInitialData(true);
     } catch (err) {
+      // Roll back on failure
+      setSuppliers(prevSuppliers);
+      setProducts(prevProducts);
+      writeSwrCache('suppliers_list', prevSuppliers);
+      writeSwrCache('products_list', prevProducts);
       showToast('error', err.message || 'Failed to delete supplier');
     } finally {
       setDeletingSupplierId(null);
@@ -951,14 +959,32 @@ export default function ProductList() {
 
   const handleBulkDeleteSuppliers = async () => {
     if (!selectedSupplierIds.length) return;
-    if (!window.confirm(`Delete ${selectedSupplierIds.length} selected supplier(s) and their associated products? This cannot be undone.`)) return;
+    const idsToDelete = [...selectedSupplierIds];
+    if (!window.confirm(`Delete ${idsToDelete.length} selected supplier(s) and their associated products? This cannot be undone.`)) return;
+
+    const prevSuppliers = suppliers;
+    const prevProducts = products;
+    const idSet = new Set(idsToDelete);
+    const deletedNames = new Set(prevSuppliers.filter((s) => idSet.has(String(s._id || s.id))).map((s) => s.name));
+    const nextSuppliers = prevSuppliers.filter((s) => !idSet.has(String(s._id || s.id)));
+    const nextProducts = prevProducts.filter((p) => !idSet.has(String(p.supplier_id)) && !deletedNames.has(p.supplier_name));
+
+    // Optimistic UI update (0ms)
+    setSuppliers(nextSuppliers);
+    setProducts(nextProducts);
+    setSelectedSupplierIds([]);
+    writeSwrCache('suppliers_list', nextSuppliers);
+    writeSwrCache('products_list', nextProducts);
+    showToast('success', `${idsToDelete.length} supplier(s) deleted.`);
+
     try {
       setBulkDeletingSuppliers(true);
-      const res = await api.post('/suppliers/bulk-delete', { ids: selectedSupplierIds });
-      showToast('success', res?.message || `${selectedSupplierIds.length} supplier(s) deleted.`);
-      setSelectedSupplierIds([]);
-      fetchInitialData(true);
+      await api.post('/suppliers/bulk-delete', { ids: idsToDelete });
     } catch (err) {
+      setSuppliers(prevSuppliers);
+      setProducts(prevProducts);
+      writeSwrCache('suppliers_list', prevSuppliers);
+      writeSwrCache('products_list', prevProducts);
       showToast('error', err.message || 'Failed to delete selected suppliers');
     } finally {
       setBulkDeletingSuppliers(false);
@@ -1048,13 +1074,23 @@ export default function ProductList() {
 
   const handleDeleteProduct = async (id, name) => {
     if (!window.confirm(`Delete product "${name}" from catalog?`)) return;
+    const prevProducts = products;
+    const targetId = String(id);
+    const nextProducts = prevProducts.filter((p) => String(p._id || p.id) !== targetId);
+
+    // Optimistic UI update (0ms)
+    setProducts(nextProducts);
+    setSelectedProductIds((prev) => prev.filter((x) => x !== targetId));
+    writeSwrCache('products_list', nextProducts);
+    writeSwrCache('sastha_pos_catalog', nextProducts);
+    showToast('success', `Product "${name}" deleted.`);
+
     try {
-      setDeletingProductId(id);
       await api.delete(`/products/${id}`);
-      setSelectedProductIds((prev) => prev.filter((x) => x !== String(id)));
-      showToast('success', `Product "${name}" deleted.`);
-      fetchInitialData(true);
     } catch (err) {
+      setProducts(prevProducts);
+      writeSwrCache('products_list', prevProducts);
+      writeSwrCache('sastha_pos_catalog', prevProducts);
       showToast('error', err.message || 'Failed to delete product');
     } finally {
       setDeletingProductId(null);
@@ -1079,14 +1115,27 @@ export default function ProductList() {
 
   const handleBulkDeleteProducts = async () => {
     if (!selectedProductIds.length) return;
-    if (!window.confirm(`Delete ${selectedProductIds.length} selected product(s) from catalog? This cannot be undone.`)) return;
+    const idsToDelete = [...selectedProductIds];
+    if (!window.confirm(`Delete ${idsToDelete.length} selected product(s) from catalog? This cannot be undone.`)) return;
+
+    const prevProducts = products;
+    const idSet = new Set(idsToDelete);
+    const nextProducts = prevProducts.filter((p) => !idSet.has(String(p._id || p.id)));
+
+    // Optimistic UI update (0ms)
+    setProducts(nextProducts);
+    setSelectedProductIds([]);
+    writeSwrCache('products_list', nextProducts);
+    writeSwrCache('sastha_pos_catalog', nextProducts);
+    showToast('success', `${idsToDelete.length} product(s) deleted.`);
+
     try {
       setBulkDeletingProducts(true);
-      const res = await api.post('/products/bulk-delete', { ids: selectedProductIds });
-      showToast('success', res?.message || `${selectedProductIds.length} product(s) deleted.`);
-      setSelectedProductIds([]);
-      fetchInitialData(true);
+      await api.post('/products/bulk-delete', { ids: idsToDelete });
     } catch (err) {
+      setProducts(prevProducts);
+      writeSwrCache('products_list', prevProducts);
+      writeSwrCache('sastha_pos_catalog', prevProducts);
       showToast('error', err.message || 'Failed to delete selected products');
     } finally {
       setBulkDeletingProducts(false);
@@ -2091,7 +2140,7 @@ export default function ProductList() {
                     </td>
                   </tr>
                 ) : (
-                  filteredProducts.map((p, index) => {
+                  filteredProducts.slice(0, visibleProductLimit).map((p, index) => {
                     const sold = parseInt(p.total_sold_qty) || 0;
                     const stock = parseInt(p.current_stock) || 0;
                     const bought = parseInt(p.total_purchased_qty || stock + sold) || stock;
@@ -2254,6 +2303,24 @@ export default function ProductList() {
               )}
             </table>
           </div>
+          {!loading && filteredProducts.length > visibleProductLimit && (
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleProductLimit((prev) => prev + 50)}
+                className="px-4 py-2 rounded-xl bg-white border border-amber-300 hover:bg-amber-50 text-amber-900 text-xs font-semibold shadow-xs cursor-pointer"
+              >
+                Load More ({filteredProducts.length - visibleProductLimit} remaining)
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleProductLimit(filteredProducts.length)}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Show All ({filteredProducts.length})
+              </button>
+            </div>
+          )}
         </div>
       )}
 

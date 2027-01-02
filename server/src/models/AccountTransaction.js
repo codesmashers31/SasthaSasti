@@ -15,4 +15,7 @@ const accountTransactionSchema = new mongoose.Schema({
   created_by: { type: mongoose.Schema.Types.Mixed, default: 1 },
 }, { timestamps: true });
 
+accountTransactionSchema.index({ reference_type: 1, reference_no: 1 });
+accountTransactionSchema.index({ createdAt: -1 });
+
 export default mongoose.model('AccountTransaction', accountTransactionSchema);
